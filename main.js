@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import { generateMaze, findPath, moveWithCollisions } from './maze-core.js';
+import { generateMaze, findPath, moveWithCollisions, moveWithCornerAssist } from './maze-core.js';
 
 const CELL_SIZE = 2.2;
 const WALL_HEIGHT = 1.55;
@@ -9,17 +9,27 @@ const SEED = 20261220;
 const ENEMY_TYPES = ['creeper', 'spider', 'skeleton', 'zombie'];
 const LEVELS = [
   {
-    location: 'OVERWORLD', type: 'braided', size: 21, coinCount: 18, enemyCount: 4, enemySpeed: ENEMY_SPEED,
+    location: 'OVERWORLD', type: 'braided', size: 21, coinCount: 18, enemyCount: 4, enemySpeed: ENEMY_SPEED, exitColor: 0x66f6ff,
     theme: {
-      floorA: 0xffffff, floorB: 0xffffff, ground: 0xffffff,
-      bushDark: 0xffffff, bush: 0xffffff, bushLight: 0xffffff, background: 0x10252a,
+      floorA: ['#f6d88a', '#fff1b8'], floorB: ['#e9c36f', '#f9dfa0'], ground: ['#1d2a24', '#2b3a2d'],
+      bushDark: ['#1f5a35', '#2f7d3a'], bush: ['#2f8f3f', '#55b84e'], bushLight: ['#55b84e', '#83d65e'],
+      background: 0x10252a,
     },
   },
   {
-    location: 'NETHER', type: 'labyrinth', size: 25, coinCount: 24, enemyCount: 6, enemySpeed: 0.62,
+    location: 'NETHER', type: 'labyrinth', size: 25, coinCount: 24, enemyCount: 6, enemySpeed: 0.62, exitColor: 0xff7f50,
     theme: {
-      floorA: 0xff9b7a, floorB: 0xe87562, ground: 0x8c3f55,
-      bushDark: 0xb04a5a, bush: 0xff6b5a, bushLight: 0xffa65a, background: 0x2a1018,
+      floorA: ['#d98b72', '#f0b08e'], floorB: ['#c97562', '#e39a78'], ground: ['#2b1820', '#3b2230'],
+      bushDark: ['#4b2835', '#6b3945'], bush: ['#8f4445', '#bd6254'], bushLight: ['#bd6254', '#e58a62'],
+      background: 0x2a1018,
+    },
+  },
+  {
+    location: 'END', type: 'open', size: 27, coinCount: 28, enemyCount: 8, enemySpeed: 0.68, exitColor: 0xc4b5fd,
+    theme: {
+      floorA: ['#dce8f5', '#f4f7ff'], floorB: ['#c6d6ea', '#e4edf8'], ground: ['#1b2438', '#2b3550'],
+      bushDark: ['#3c3558', '#554b78'], bush: ['#625a91', '#8276b0'], bushLight: ['#9288bd', '#b8a9d4'],
+      background: 0x141b2d,
     },
   },
 ];
@@ -183,15 +193,30 @@ function createMaterials() {
   for (const material of [materials.bushDark, materials.bush, materials.bushLight]) material.flatShading = true;
 }
 
-function applyLevelTheme(config) {
-  for (const [key, value] of Object.entries(config.theme)) {
-    if (key === 'background') {
-      scene.background.set(value);
-      scene.fog.color.set(value);
-    } else {
-      materials[key].color.set(value);
-    }
+function setThemeTexture(material, colors, repeat = false) {
+  const [base, fleck] = colors;
+  const texture = blockTexture(base, fleck);
+  if (repeat) {
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(28, 28);
   }
+  const previous = material.map;
+  material.map = texture;
+  material.color.set(0xffffff);
+  material.needsUpdate = true;
+  previous?.dispose();
+}
+
+function applyLevelTheme(config) {
+  setThemeTexture(materials.floorA, config.theme.floorA);
+  setThemeTexture(materials.floorB, config.theme.floorB);
+  setThemeTexture(materials.ground, config.theme.ground, true);
+  setThemeTexture(materials.bushDark, config.theme.bushDark);
+  setThemeTexture(materials.bush, config.theme.bush);
+  setThemeTexture(materials.bushLight, config.theme.bushLight);
+  scene.background.set(config.theme.background);
+  scene.fog.color.set(config.theme.background);
 }
 
 function boxGeometry(width, height, depth) {
@@ -437,7 +462,7 @@ function chooseSpawns(count) {
 
 function createExit() {
   const position = cellToWorld(maze.goal.x, maze.goal.y);
-  const color = LEVELS[levelIndex].location === 'NETHER' ? 0xff7f50 : 0x66f6ff;
+  const color = LEVELS[levelIndex].exitColor;
   const group = new THREE.Group();
   group.position.set(position.x, 0, position.z);
   const ringMaterial = new THREE.MeshBasicMaterial({
@@ -597,7 +622,7 @@ function updatePlayer(dt) {
     const length = Math.hypot(x, y);
     x /= length;
     y /= length;
-    moveWithCollisions(maze.grid, player, x * PLAYER_SPEED * dt, y * PLAYER_SPEED * dt);
+    moveWithCornerAssist(maze.grid, player, x * PLAYER_SPEED * dt, y * PLAYER_SPEED * dt);
     player.group.rotation.y = Math.atan2(x, y);
   }
   animateActor(player, dt, moving);

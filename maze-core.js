@@ -238,3 +238,31 @@ export function moveWithCollisions(grid, actor, dx, dy) {
   }
   return moved;
 }
+
+export function moveWithCornerAssist(grid, actor, dx, dy) {
+  const startX = actor.x;
+  const startY = actor.y;
+  if (moveWithCollisions(grid, actor, dx, dy)) return true;
+
+  const distance = Math.hypot(dx, dy);
+  if (distance === 0) return false;
+  const center = { x: Math.round(actor.x), y: Math.round(actor.y) };
+  if (grid[center.y]?.[center.x] !== 0) return false;
+
+  const horizontal = Math.abs(dx) >= Math.abs(dy);
+  const perpendicularX = horizontal ? 0 : 1;
+  const perpendicularY = horizontal ? 1 : 0;
+  const towardCenter = perpendicularX * (center.x - actor.x) + perpendicularY * (center.y - actor.y);
+  if (Math.abs(towardCenter) < 0.001) return false;
+
+  const step = Math.min(0.025, Math.abs(towardCenter));
+  const direction = Math.sign(towardCenter);
+  const nextX = actor.x + perpendicularX * direction * step;
+  const nextY = actor.y + perpendicularY * direction * step;
+  if (!isPositionFree(grid, nextX, nextY, actor.radius ?? 0.28)) return false;
+
+  actor.x = nextX;
+  actor.y = nextY;
+  moveWithCollisions(grid, actor, dx, dy);
+  return actor.x !== startX || actor.y !== startY;
+}

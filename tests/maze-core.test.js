@@ -6,6 +6,7 @@ import {
   findPath,
   isPositionFree,
   moveWithCollisions,
+  moveWithCornerAssist,
 } from '../maze-core.js';
 
 function assertAlternateRoutes(maze) {
@@ -84,4 +85,38 @@ test('labyrinth mazes are connected and more restrictive', () => {
   assert.equal(maze.type, 'labyrinth');
   assert.ok(findPath(maze.grid, maze.start, maze.goal).length > 1);
   assert.ok(openCells(maze.grid) < openCells(braided.grid));
+});
+
+test('corner assist gently aligns the player before a turn', () => {
+  const grid = [
+    [1, 1, 1, 1, 1],
+    [1, 0, 0, 0, 1],
+    [1, 1, 0, 1, 1],
+    [1, 1, 1, 1, 1],
+    [1, 1, 1, 1, 1],
+  ];
+  const player = { x: 1.6, y: 1.2, radius: 0.28 };
+
+  assert.equal(moveWithCollisions(grid, player, 0, 0.05), false);
+  for (let i = 0; i < 3; i += 1) moveWithCornerAssist(grid, player, 0, 0.05);
+
+  assert.ok(player.x > 1.6, 'expected a small perpendicular correction');
+  assert.ok(player.y > 1.2, 'expected forward movement after alignment');
+  assert.ok(isPositionFree(grid, player.x, player.y, player.radius));
+});
+
+test('corner assist never crosses a straight wall', () => {
+  const grid = [
+    [1, 1, 1, 1, 1],
+    [1, 0, 1, 0, 1],
+    [1, 0, 1, 0, 1],
+    [1, 1, 1, 1, 1],
+    [1, 1, 1, 1, 1],
+  ];
+  const player = { x: 1.2, y: 1.1, radius: 0.28 };
+
+  for (let i = 0; i < 4; i += 1) moveWithCornerAssist(grid, player, 0.05, 0);
+
+  assert.equal(player.x, 1.2);
+  assert.ok(isPositionFree(grid, player.x, player.y, player.radius));
 });
