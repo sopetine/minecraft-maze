@@ -1,0 +1,654 @@
+import * as THREE from './vendor/three.module.js';
+import { generateMaze, findPath, moveWithCollisions, cellKey } from './maze-core.js';
+
+const SIZE = 21;
+const CELL_SIZE = 2.2;
+const WALL_HEIGHT = 1.55;
+const COIN_COUNT = 18;
+const PLAYER_SPEED = 2.8;
+const ENEMY_SPEED = 0.48;
+const SEED = 20261220;
+const $ = (id) => document.getElementById(id);
+const ui = {
+  scene: $('scene'), loading: $('loading'), coinCount: $('coin-count'), timer: $('timer'),
+  pauseButton: $('pause-button'), pauseScreen: $('pause-screen'), winScreen: $('win-screen'),
+  resumeButton: $('resume-button'), pauseRestart: $('pause-restart-button'),
+  winRestart: $('win-restart-button'), finalCoins: $('final-coins'), finalTime: $('final-time'),
+  toast: $('toast'),
+};
+
+let scene;
+let camera;
+let renderer;
+let levelGroup;
+let maze;
+let floorCells = [];
+let player;
+let enemies = [];
+let coins = [];
+let materials = {};
+let coinGeometry;
+let coinRimGeometry;
+let keys = new Set();
+let elapsed = 0;
+let lastFrame = 0;
+let paused = false;
+let won = false;
+let toastTimeout;
+let random = createRandom(SEED);
+const textureRandom = createRandom(99);
+const geometryCache = new Map();
+
+function createRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+function shuffle(items) {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+function makeTexture(draw, size = 16) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext('2d');
+  draw(context, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.magFilter = THREE.NearestFilter;
+  texture.minFilter = THREE.NearestFilter;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function blockTexture(base, fleck, kind = 'stone') {
+  return makeTexture((context, size) => {
+    context.fillStyle = base;
+    context.fillRect(0, 0, size, size);
+    for (let i = 0; i < 48; i += 1) {
+      const x = Math.floor(textureRandom() * size);
+      const y = Math.floor(textureRandom() * size);
+      context.fillStyle = textureRandom() > 0.45 ? fleck : 'rgba(0,0,0,0.16)';
+      context.fillRect(x, y, 1 + Math.floor(textureRandom() * 3), 1 + Math.floor(textureRandom() * 2));
+    }
+    if (kind === 'grass') {
+      context.fillStyle = 'rgba(190,220,115,0.22)';
+      for (let i = 0; i < 12; i += 1) context.fillRect(Math.floor(textureRandom() * size), Math.floor(textureRandom() * size), 1, 2);
+    }
+    context.strokeStyle = 'rgba(0,0,0,0.25)';
+    context.lineWidth = 1;
+    context.strokeRect(0.5, 0.5, size - 1, size - 1);
+  });
+}
+
+function faceTexture(kind) {
+  const skins = { steve: '#b98462', creeper: '#55a84e', zombie: '#78a85e', skeleton: '#d9ddcf' };
+  return makeTexture((context, size) => {
+    const rect = (color, x, y, width = 1, height = 1) => {
+      context.fillStyle = color;
+      context.fillRect(x, y, width, height);
+    };
+    rect(skins[kind], 0, 0, size, size);
+    for (let i = 0; i < 18; i += 1) {
+      rect('rgba(0,0,0,0.08)', Math.floor(textureRandom() * size), Math.floor(textureRandom() * size));
+    }
+    if (kind === 'steve') {
+      rect('#f4f1df', 3, 5, 3, 2); rect('#f4f1df', 10, 5, 3, 2);
+      rect('#315b88', 4, 5, 1, 2); rect('#315b88', 11, 5, 1, 2);
+      rect('#8e5e47', 7, 7, 2, 3); rect('#694438', 5, 12, 6, 1);
+    } else if (kind === 'creeper') {
+      rect('#102b1c', 3, 4, 3, 3); rect('#102b1c', 10, 4, 3, 3);
+      rect('#102b1c', 6, 8, 4, 2); rect('#102b1c', 5, 10, 2, 3);
+      rect('#102b1c', 9, 10, 2, 3); rect('#102b1c', 7, 12, 2, 2);
+    } else if (kind === 'zombie') {
+      rect('#17251d', 3, 5, 3, 2); rect('#17251d', 10, 5, 3, 2);
+      rect('#42633d', 7, 8, 2, 2); rect('#24351f', 5, 12, 6, 1);
+      rect('#a5c47b', 4, 4, 1, 1); rect('#a5c47b', 11, 4, 1, 1);
+    } else {
+      rect('#27332e', 3, 4, 4, 4); rect('#27332e', 9, 4, 4, 4);
+      rect('#27332e', 7, 9, 2, 2); rect('#27332e', 4, 12, 8, 1);
+      rect('#f0f0df', 5, 12, 1, 2); rect('#f0f0df', 8, 12, 1, 2); rect('#f0f0df', 11, 12, 1, 2);
+    }
+  });
+}
+
+function standard(color = 0xffffff, map = null) {
+  return new THREE.MeshStandardMaterial({ color, map, roughness: 0.86, metalness: 0 });
+}
+
+function createMaterials() {
+  const grassA = blockTexture('#4f7e3d', '#739b4c', 'grass');
+  const grassB = blockTexture('#467137', '#668e45', 'grass');
+  const ground = blockTexture('#294b35', '#3e6741', 'grass');
+  ground.wrapS = THREE.RepeatWrapping;
+  ground.wrapT = THREE.RepeatWrapping;
+  ground.repeat.set(28, 28);
+  materials = {
+    grassA: standard(0xffffff, grassA), grassB: standard(0xffffff, grassB), ground: standard(0xffffff, ground),
+    stone: standard(0xffffff, blockTexture('#697169', '#899087')),
+    stoneTop: standard(0xffffff, blockTexture('#52734a', '#78905a', 'grass')),
+    edge: new THREE.LineBasicMaterial({ color: 0x26352e, transparent: true, opacity: 0.48 }),
+    coin: new THREE.MeshStandardMaterial({ color: 0xffc843, emissive: 0x7a4500, emissiveIntensity: 0.45, roughness: 0.35, metalness: 0.55 }),
+    coinRim: new THREE.MeshStandardMaterial({ color: 0xffe58a, emissive: 0x8a5200, emissiveIntensity: 0.3, roughness: 0.3, metalness: 0.45 }),
+  };
+  coinGeometry = new THREE.CylinderGeometry(0.29, 0.29, 0.08, 12);
+  coinRimGeometry = new THREE.TorusGeometry(0.32, 0.035, 6, 12);
+}
+
+function boxGeometry(width, height, depth) {
+  const key = `${width}:${height}:${depth}`;
+  if (!geometryCache.has(key)) geometryCache.set(key, new THREE.BoxGeometry(width, height, depth));
+  return geometryCache.get(key);
+}
+
+function addBox(parent, width, height, depth, material, x, y, z) {
+  const mesh = new THREE.Mesh(boxGeometry(width, height, depth), material);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function createHumanoid(type) {
+  const group = new THREE.Group();
+  const configs = {
+    steve: { skin: 0xb98462, shirt: 0x28a7a0, pants: 0x3155a5 },
+    skeleton: { skin: 0xd9ddcf, shirt: 0xd9ddcf, pants: 0xb9c2b4 },
+    zombie: { skin: 0x78a85e, shirt: 0x5b4b88, pants: 0x34445c },
+  };
+  const config = configs[type];
+  const skin = standard(config.skin);
+  const shirt = standard(config.shirt);
+  const pants = standard(config.pants);
+  const face = standard(0xffffff, faceTexture(type));
+  const headMaterials = [skin, skin, skin, skin, face, skin];
+  addBox(group, 0.62, 0.62, 0.62, headMaterials, 0, 1.65, 0);
+  addBox(group, 0.62, 0.72, 0.34, shirt, 0, 0.95, 0);
+  const armMaterial = type === 'steve' || type === 'zombie' ? skin : shirt;
+  const leftArm = addBox(group, 0.18, 0.72, 0.22, armMaterial, -0.43, 0.95, 0);
+  const rightArm = addBox(group, 0.18, 0.72, 0.22, armMaterial, 0.43, 0.95, 0);
+  const leftLeg = addBox(group, 0.24, 0.65, 0.28, pants, -0.16, 0.3, 0);
+  const rightLeg = addBox(group, 0.24, 0.65, 0.28, pants, 0.16, 0.3, 0);
+  if (type === 'zombie') {
+    leftArm.rotation.x = Math.PI / 2;
+    rightArm.rotation.x = Math.PI / 2;
+    leftArm.position.z = 0.3;
+    rightArm.position.z = 0.3;
+  }
+  if (type === 'skeleton') {
+    const ribMaterial = standard(0x53615a);
+    for (let i = 0; i < 3; i += 1) addBox(group, 0.48, 0.055, 0.035, ribMaterial, 0, 1.15 - i * 0.15, 0.19);
+  }
+  leftArm.userData.baseX = leftArm.rotation.x;
+  rightArm.userData.baseX = rightArm.rotation.x;
+  group.userData.parts = { leftArm, rightArm, leftLeg, rightLeg };
+  return group;
+}
+
+function createCreeper() {
+  const group = new THREE.Group();
+  const green = standard(0x55a84e);
+  const darkGreen = standard(0x3e8139);
+  const face = standard(0xffffff, faceTexture('creeper'));
+  addBox(group, 0.68, 0.78, 0.42, green, 0, 0.88, 0);
+  addBox(group, 0.68, 0.68, 0.68, [green, green, green, green, face, green], 0, 1.58, 0);
+  const legs = [];
+  for (const x of [-0.2, 0.2]) {
+    for (const z of [-0.17, 0.17]) legs.push(addBox(group, 0.22, 0.58, 0.24, darkGreen, x, 0.29, z));
+  }
+  group.userData.parts = { legs };
+  return group;
+}
+
+function createSpider() {
+  const group = new THREE.Group();
+  const body = standard(0x4b352e);
+  const dark = standard(0x261f1d);
+  const face = standard(0xffffff, faceTexture('zombie'));
+  addBox(group, 0.72, 0.32, 0.78, body, 0, 0.38, 0);
+  addBox(group, 0.44, 0.28, 0.42, [body, body, body, body, face, body], 0, 0.42, 0.48);
+  const spiderLegs = [];
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 4; i += 1) {
+      const leg = addBox(group, 0.12, 0.12, 0.72, dark, side * 0.48, 0.25, (i - 1.5) * 0.22);
+      leg.rotation.y = side * (0.45 + i * 0.12);
+      leg.userData.baseRotation = leg.rotation.y;
+      spiderLegs.push(leg);
+    }
+  }
+  group.userData.parts = { spiderLegs };
+  return group;
+}
+
+function createModel(type) {
+  if (type === 'creeper') return createCreeper();
+  if (type === 'spider') return createSpider();
+  return createHumanoid(type);
+}
+
+function cellToWorld(x, y) {
+  const center = (maze.size - 1) / 2;
+  return { x: (x - center) * CELL_SIZE, z: (y - center) * CELL_SIZE };
+}
+
+function syncActor(actor) {
+  const position = cellToWorld(actor.x, actor.y);
+  actor.group.position.x = position.x;
+  actor.group.position.z = position.z;
+}
+
+function createActor(type, cell, radius, id) {
+  const group = createModel(type);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(radius * CELL_SIZE * 0.82, radius * CELL_SIZE * 1.08, 24),
+    new THREE.MeshBasicMaterial({ color: type === 'steve' ? 0x9bd67e : 0xef8b72, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.025;
+  group.add(ring);
+  levelGroup.add(group);
+  const actor = { id, type, x: cell.x, y: cell.y, radius, group, path: [], wait: 0, walkPhase: 0 };
+  syncActor(actor);
+  return actor;
+}
+
+function createFloorAndWalls() {
+  const floorGeometry = boxGeometry(CELL_SIZE * 0.96, 0.12, CELL_SIZE * 0.96);
+  const wallGeometry = boxGeometry(CELL_SIZE, WALL_HEIGHT, CELL_SIZE);
+  const edgeGeometry = new THREE.EdgesGeometry(wallGeometry);
+  const wallMaterials = [materials.stone, materials.stone, materials.stoneTop, materials.stone, materials.stone, materials.stone];
+  for (let y = 0; y < maze.size; y += 1) {
+    for (let x = 0; x < maze.size; x += 1) {
+      const position = cellToWorld(x, y);
+      if (maze.grid[y][x] === 0) {
+        const floor = new THREE.Mesh(floorGeometry, (x + y) % 2 ? materials.grassA : materials.grassB);
+        floor.position.set(position.x, -0.06, position.z);
+        floor.receiveShadow = true;
+        levelGroup.add(floor);
+      } else {
+        const wall = new THREE.Mesh(wallGeometry, wallMaterials);
+        wall.position.set(position.x, WALL_HEIGHT / 2, position.z);
+        wall.castShadow = true;
+        wall.receiveShadow = true;
+        levelGroup.add(wall);
+        const edges = new THREE.LineSegments(edgeGeometry, materials.edge);
+        edges.position.copy(wall.position);
+        levelGroup.add(edges);
+      }
+    }
+  }
+}
+
+function createCoins() {
+  const candidates = shuffle(floorCells.filter((cell) => Math.hypot(cell.x - maze.start.x, cell.y - maze.start.y) > 2));
+  const selected = [];
+  for (const cell of candidates) {
+    if (selected.length >= COIN_COUNT) break;
+    if (selected.every((other) => Math.hypot(cell.x - other.x, cell.y - other.y) >= 2.4)) selected.push(cell);
+  }
+  for (const cell of candidates) {
+    if (selected.length >= COIN_COUNT) break;
+    if (!selected.includes(cell)) selected.push(cell);
+  }
+  coins = selected.map((cell) => {
+    const group = new THREE.Group();
+    const disc = new THREE.Mesh(coinGeometry, materials.coin);
+    disc.rotation.x = Math.PI / 2;
+    disc.castShadow = true;
+    const rim = new THREE.Mesh(coinRimGeometry, materials.coinRim);
+    group.add(disc, rim);
+    const position = cellToWorld(cell.x, cell.y);
+    group.position.set(position.x, 0.55, position.z);
+    group.rotation.y = (random() - 0.5) * 0.5;
+    levelGroup.add(group);
+    return { x: cell.x, y: cell.y, group, collected: false, phase: random() * Math.PI * 2 };
+  });
+}
+
+function chooseSpawns() {
+  const candidates = shuffle(floorCells.filter((cell) => Math.hypot(cell.x - maze.start.x, cell.y - maze.start.y) > 5));
+  const chosen = [];
+  for (const cell of candidates) {
+    if (chosen.every((other) => Math.hypot(cell.x - other.x, cell.y - other.y) >= 4)) chosen.push(cell);
+    if (chosen.length === 4) break;
+  }
+  for (const cell of candidates) {
+    if (chosen.length === 4) break;
+    if (!chosen.includes(cell)) chosen.push(cell);
+  }
+  return chosen;
+}
+
+function resetLevel() {
+  if (levelGroup) scene.remove(levelGroup);
+  random = createRandom(SEED);
+  maze = generateMaze(SIZE, SEED);
+  floorCells = [];
+  for (let y = 0; y < maze.size; y += 1) {
+    for (let x = 0; x < maze.size; x += 1) if (maze.grid[y][x] === 0) floorCells.push({ x, y });
+  }
+  levelGroup = new THREE.Group();
+  scene.add(levelGroup);
+  createFloorAndWalls();
+  createCoins();
+  player = createActor('steve', maze.start, 0.28, 'steve');
+  const spawns = chooseSpawns();
+  enemies = ['creeper', 'spider', 'skeleton', 'zombie'].map((type, index) => (
+    createActor(type, spawns[index], type === 'spider' ? 0.34 : 0.3, type)
+  ));
+  elapsed = 0;
+  paused = false;
+  won = false;
+  keys.clear();
+  ui.pauseScreen.classList.add('hidden');
+  ui.winScreen.classList.add('hidden');
+  ui.pauseButton.textContent = 'PAUSE';
+  updateHUD();
+  showToast('Соберите все монеты. Не пересекайтесь с мобами.', 2800);
+}
+
+function initScene() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x10252a);
+  scene.fog = new THREE.Fog(0x10252a, 55, 110);
+  camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  ui.scene.appendChild(renderer.domElement);
+
+  scene.add(new THREE.HemisphereLight(0xd9f2ff, 0x26351f, 1.25));
+  const sun = new THREE.DirectionalLight(0xfff1d0, 2.1);
+  sun.position.set(-18, 32, 14);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = -35;
+  sun.shadow.camera.right = 35;
+  sun.shadow.camera.top = 35;
+  sun.shadow.camera.bottom = -35;
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 100;
+  sun.shadow.bias = -0.0004;
+  scene.add(sun);
+
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), materials.ground);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.14;
+  ground.receiveShadow = true;
+  scene.add(ground);
+}
+
+function fitCamera() {
+  const aspect = window.innerWidth / window.innerHeight;
+  camera.position.set(0, 34, 24);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld(true);
+  const half = maze.size * CELL_SIZE / 2;
+  const corners = [];
+  for (const x of [-half, half]) {
+    for (const y of [0, WALL_HEIGHT]) {
+      for (const z of [-half, half]) corners.push(new THREE.Vector3(x, y, z).applyMatrix4(camera.matrixWorldInverse));
+    }
+  }
+  const minX = Math.min(...corners.map((point) => point.x));
+  const maxX = Math.max(...corners.map((point) => point.x));
+  const minY = Math.min(...corners.map((point) => point.y));
+  const maxY = Math.max(...corners.map((point) => point.y));
+  const centerX = (minX + maxX) / 2;
+  const centerY = (minY + maxY) / 2;
+  const viewHeight = Math.max((maxY - minY) * 1.14, (maxX - minX) * 1.14 / aspect);
+  camera.left = centerX - viewHeight * aspect / 2;
+  camera.right = centerX + viewHeight * aspect / 2;
+  camera.top = centerY + viewHeight / 2;
+  camera.bottom = centerY - viewHeight / 2;
+  camera.updateProjectionMatrix();
+}
+
+function onResize() {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  fitCamera();
+}
+
+function animateActor(actor, dt, moving) {
+  actor.walkPhase += dt * (moving ? 9 : 2);
+  const parts = actor.group.userData.parts || {};
+  const swing = moving ? Math.sin(actor.walkPhase) * 0.35 : 0;
+  if (parts.leftLeg) parts.leftLeg.rotation.x = swing;
+  if (parts.rightLeg) parts.rightLeg.rotation.x = -swing;
+  if (parts.leftArm) parts.leftArm.rotation.x = (parts.leftArm.userData.baseX || 0) - swing * 0.55;
+  if (parts.rightArm) parts.rightArm.rotation.x = (parts.rightArm.userData.baseX || 0) + swing * 0.55;
+  if (parts.legs) parts.legs.forEach((leg, index) => { leg.rotation.x = moving ? Math.sin(actor.walkPhase + index) * 0.22 : 0; });
+  if (parts.spiderLegs) parts.spiderLegs.forEach((leg, index) => {
+    leg.rotation.y = leg.userData.baseRotation + (moving ? Math.sin(actor.walkPhase + index) * 0.16 : 0);
+  });
+  actor.group.position.y = moving ? Math.abs(Math.sin(actor.walkPhase * 2)) * 0.035 : 0;
+}
+
+function updatePlayer(dt) {
+  let x = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
+  let y = Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp'));
+  const moving = x !== 0 || y !== 0;
+  if (moving) {
+    const length = Math.hypot(x, y);
+    x /= length;
+    y /= length;
+    moveWithCollisions(maze.grid, player, x * PLAYER_SPEED * dt, y * PLAYER_SPEED * dt, [player, ...enemies]);
+    player.group.rotation.y = Math.atan2(x, y);
+  }
+  animateActor(player, dt, moving);
+  syncActor(player);
+}
+
+function chooseEnemyPath(enemy) {
+  const current = { x: Math.round(enemy.x), y: Math.round(enemy.y) };
+  const playerCell = { x: Math.round(player.x), y: Math.round(player.y) };
+  const blocked = new Set([cellKey(playerCell.x, playerCell.y)]);
+  for (const direction of [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }]) {
+    blocked.add(cellKey(playerCell.x + direction.x, playerCell.y + direction.y));
+  }
+  const candidates = shuffle(floorCells.filter((cell) => (
+    Math.hypot(cell.x - current.x, cell.y - current.y) > 4
+    && Math.hypot(cell.x - playerCell.x, cell.y - playerCell.y) > 3
+    && enemies.every((other) => other === enemy || Math.hypot(cell.x - other.x, cell.y - other.y) > 2)
+  )));
+  for (const target of candidates.slice(0, 40)) {
+    const path = findPath(maze.grid, current, target, blocked);
+    if (path.length > 1) {
+      enemy.path = path.slice(1);
+      return;
+    }
+  }
+  enemy.wait = 0.6;
+}
+
+function updateEnemies(dt) {
+  const actors = [player, ...enemies];
+  for (const enemy of enemies) {
+    if (enemy.wait > 0) {
+      enemy.wait -= dt;
+      animateActor(enemy, dt, false);
+      syncActor(enemy);
+      continue;
+    }
+    if (!enemy.path.length) chooseEnemyPath(enemy);
+    const target = enemy.path[0];
+    if (!target) {
+      animateActor(enemy, dt, false);
+      syncActor(enemy);
+      continue;
+    }
+    const dx = target.x - enemy.x;
+    const dy = target.y - enemy.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance < 0.08) {
+      enemy.path.shift();
+      continue;
+    }
+    const step = Math.min(distance, ENEMY_SPEED * dt);
+    const moved = moveWithCollisions(maze.grid, enemy, dx / distance * step, dy / distance * step, actors);
+    if (!moved) {
+      enemy.path = [];
+      enemy.wait = 0.35 + random() * 0.35;
+    } else {
+      enemy.group.rotation.y = Math.atan2(dx, dy);
+    }
+    animateActor(enemy, dt, moved);
+    syncActor(enemy);
+  }
+}
+
+function enforceNoOverlap(previousPositions) {
+  const actors = [player, ...enemies];
+  const overlapping = new Set();
+  for (let i = 0; i < actors.length; i += 1) {
+    for (let j = i + 1; j < actors.length; j += 1) {
+      const a = actors[i];
+      const b = actors[j];
+      const minDistance = a.radius + b.radius + 0.06;
+      if (Math.hypot(a.x - b.x, a.y - b.y) < minDistance) {
+        overlapping.add(a);
+        overlapping.add(b);
+      }
+    }
+  }
+  for (const actor of overlapping) {
+    const previous = previousPositions.get(actor);
+    actor.x = previous.x;
+    actor.y = previous.y;
+  }
+}
+
+function updateCoins(dt) {
+  for (const coin of coins) {
+    if (coin.collected) continue;
+    coin.group.rotation.y = Math.sin(elapsed * 2 + coin.phase) * 0.45;
+    coin.group.position.y = 0.55 + Math.sin(elapsed * 3 + coin.phase) * 0.08;
+  }
+}
+
+function collectNearbyCoins() {
+  for (const coin of coins) {
+    if (coin.collected || Math.hypot(player.x - coin.x, player.y - coin.y) >= 0.48) continue;
+    coin.collected = true;
+    levelGroup.remove(coin.group);
+    updateHUD();
+    ui.coinCount.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 180 });
+  }
+  if (coins.every((coin) => coin.collected) && !won) finishLevel();
+}
+
+function finishLevel() {
+  won = true;
+  keys.clear();
+  ui.finalCoins.textContent = `${coins.length} / ${coins.length}`;
+  ui.finalTime.textContent = formatTime(elapsed);
+  ui.winScreen.classList.remove('hidden');
+}
+
+function formatTime(seconds) {
+  const whole = Math.floor(seconds);
+  return `${String(Math.floor(whole / 60)).padStart(2, '0')}:${String(whole % 60).padStart(2, '0')}`;
+}
+
+function updateHUD() {
+  const collected = coins.filter((coin) => coin.collected).length;
+  ui.coinCount.textContent = `${collected} / ${coins.length}`;
+  ui.timer.textContent = formatTime(elapsed);
+}
+
+function showToast(message, duration = 1800) {
+  clearTimeout(toastTimeout);
+  ui.toast.textContent = message;
+  ui.toast.classList.add('show');
+  toastTimeout = setTimeout(() => ui.toast.classList.remove('show'), duration);
+}
+
+function setPaused(value) {
+  if (won) return;
+  paused = value;
+  keys.clear();
+  ui.pauseScreen.classList.toggle('hidden', !paused);
+  ui.pauseButton.textContent = paused ? 'RESUME' : 'PAUSE';
+}
+
+function setupInput() {
+  const movementCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+  window.addEventListener('keydown', (event) => {
+    if (movementCodes.has(event.code)) {
+      keys.add(event.code);
+      event.preventDefault();
+    }
+    if (event.code === 'Escape') setPaused(!paused);
+    if (event.code === 'KeyR') resetLevel();
+  });
+  window.addEventListener('keyup', (event) => keys.delete(event.code));
+  window.addEventListener('blur', () => keys.clear());
+  ui.pauseButton.addEventListener('click', () => setPaused(!paused));
+  ui.resumeButton.addEventListener('click', () => setPaused(false));
+  ui.pauseRestart.addEventListener('click', resetLevel);
+  ui.winRestart.addEventListener('click', resetLevel);
+  window.addEventListener('resize', onResize);
+}
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.max(0, Math.min((now - lastFrame) / 1000 || 0, 0.05));
+  lastFrame = now;
+  if (!paused && !won) {
+    elapsed += dt;
+    const previousPositions = new Map([player, ...enemies].map((actor) => [actor, { x: actor.x, y: actor.y }]));
+    updatePlayer(dt);
+    updateEnemies(dt);
+    enforceNoOverlap(previousPositions);
+    for (const actor of [player, ...enemies]) syncActor(actor);
+    collectNearbyCoins();
+    updateCoins(dt);
+    updateHUD();
+  }
+  renderer.render(scene, camera);
+}
+
+function init() {
+  try {
+    createMaterials();
+    initScene();
+    resetLevel();
+    setupInput();
+    onResize();
+    window.__mazeGame = {
+      getState: () => ({
+        grid: maze.grid.map((row) => [...row]),
+        player: { x: player.x, y: player.y },
+        enemies: enemies.map((enemy) => ({ type: enemy.type, x: enemy.x, y: enemy.y, radius: enemy.radius })),
+        coins: coins.filter((coin) => !coin.collected).map((coin) => ({ x: coin.x, y: coin.y })),
+        collected: coins.filter((coin) => coin.collected).length,
+        total: coins.length,
+        paused,
+        won,
+      }),
+      restart: resetLevel,
+    };
+    lastFrame = performance.now();
+    ui.loading.classList.add('hidden');
+    requestAnimationFrame(animate);
+  } catch (error) {
+    console.error(error);
+    ui.loading.textContent = `WEBGL ERROR: ${error.message}`;
+  }
+}
+
+init();

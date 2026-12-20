@@ -1,0 +1,116 @@
+:root {
+  --ink: #edf4df;
+  --muted: #a4b8a5;
+  --panel: rgba(10, 23, 25, 0.88);
+  --line: rgba(180, 218, 165, 0.28);
+  --green: #9bd67e;
+  --green-dark: #355d3b;
+  --gold: #ffd35e;
+  --red: #ef8b72;
+}
+
+* { box-sizing: border-box; }
+html, body, #game { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+body {
+  background: #0c171b;
+  color: var(--ink);
+  font-family: "Courier New", monospace;
+}
+button { font: inherit; }
+#game { position: relative; isolation: isolate; }
+#scene, #scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#scene canvas { outline: none; }
+.vignette {
+  position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(3, 10, 12, 0.42) 100%);
+}
+.panel {
+  background: linear-gradient(135deg, rgba(17, 36, 35, 0.94), var(--panel));
+  border: 1px solid var(--line);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.22), 0 8px 24px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(8px);
+}
+.label, .eyebrow {
+  color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: 1.6px; line-height: 1.4;
+}
+.eyebrow { color: var(--green); }
+.topbar {
+  position: absolute; z-index: 3; top: 20px; left: 20px; right: 20px;
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 16px; pointer-events: none;
+}
+.topbar > * { pointer-events: auto; }
+.brand { justify-self: start; padding: 13px 17px 12px; min-width: 245px; }
+.brand h1 { margin: 3px 0 0; font-size: clamp(18px, 2vw, 29px); letter-spacing: -1.5px; line-height: 1; }
+.brand h1 span { color: var(--green); }
+.coin-panel { justify-self: center; display: flex; align-items: center; gap: 12px; padding: 11px 18px; min-width: 155px; }
+.coin-panel strong, .time-panel strong { display: block; margin-top: 2px; font-size: 20px; letter-spacing: 1px; }
+.coin-panel strong { color: var(--gold); }
+.coin-icon {
+  width: 25px; height: 25px; display: block; border: 4px solid #b87520; border-radius: 50%;
+  background: var(--gold); box-shadow: inset 0 0 0 2px #fff0a0, 0 0 14px rgba(255, 211, 94, 0.35);
+}
+.time-panel { justify-self: end; display: flex; align-items: center; gap: 18px; padding: 11px 13px 11px 17px; }
+.small-button, .primary-button, .secondary-button {
+  border: 0; cursor: pointer; font-weight: 900; letter-spacing: 1px; transition: transform 120ms ease, filter 120ms ease;
+}
+.small-button { padding: 9px 10px; color: var(--ink); background: #29433d; border: 1px solid #52715a; font-size: 10px; }
+.small-button:hover, .primary-button:hover, .secondary-button:hover { filter: brightness(1.15); transform: translateY(-2px); }
+.small-button:active, .primary-button:active, .secondary-button:active { transform: translateY(1px); }
+.mission { position: absolute; z-index: 2; left: 20px; bottom: 92px; padding: 13px 16px; max-width: 235px; }
+.mission strong { display: block; margin: 5px 0 4px; font-size: 13px; }
+.mission span { color: var(--muted); font-size: 11px; }
+.legend { position: absolute; z-index: 2; right: 20px; bottom: 92px; padding: 13px 16px; min-width: 155px; }
+.legend .label { margin-bottom: 8px; }
+.legend-row { display: flex; align-items: center; gap: 8px; margin-top: 5px; color: #d4dfd0; font-size: 11px; }
+.mob-dot { width: 10px; height: 10px; display: inline-block; border: 1px solid rgba(255,255,255,0.25); }
+.mob-dot.creeper { background: #62b95c; }
+.mob-dot.spider { background: #9b6950; }
+.mob-dot.skeleton { background: #d9ddcf; }
+.mob-dot.zombie { background: #7c9e62; }
+.controls {
+  position: absolute; z-index: 2; bottom: 20px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 22px; padding: 10px 16px; white-space: nowrap; color: var(--muted); font-size: 10px;
+}
+.controls b { color: var(--ink); font-weight: 900; }
+#toast {
+  position: absolute; z-index: 5; top: 112px; left: 50%; transform: translate(-50%, -8px);
+  padding: 10px 16px; background: rgba(12, 28, 27, 0.94); border: 1px solid var(--line);
+  color: var(--ink); font-size: 12px; opacity: 0; pointer-events: none; transition: opacity 180ms ease, transform 180ms ease;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+.overlay {
+  position: absolute; z-index: 10; inset: 0; display: flex; align-items: center; justify-content: center;
+  padding: 20px; background: rgba(4, 12, 14, 0.68); backdrop-filter: blur(5px);
+}
+.overlay.hidden, #loading.hidden { display: none; }
+.modal { width: min(430px, 100%); padding: 30px; text-align: center; border-color: rgba(155, 214, 126, 0.5); }
+.modal h2 { margin: 8px 0 12px; color: var(--green); font-size: clamp(23px, 4vw, 34px); letter-spacing: -1px; }
+.modal p { margin: 0 0 25px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.primary-button, .secondary-button { display: block; width: 100%; padding: 13px 16px; margin-top: 10px; }
+.primary-button { color: #152719; background: var(--green); box-shadow: 0 4px 0 var(--green-dark); }
+.secondary-button { color: var(--ink); background: #29433d; border: 1px solid #52715a; }
+.result-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 22px 0; }
+.result-stats > div { padding: 12px; background: rgba(0,0,0,0.2); border: 1px solid var(--line); }
+.result-stats strong { display: block; margin-top: 5px; color: var(--gold); font-size: 20px; }
+#loading {
+  position: absolute; z-index: 20; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: #0c171b; color: var(--green); font-size: 13px; letter-spacing: 2px;
+}
+@media (max-width: 800px) {
+  .topbar { top: 10px; left: 10px; right: 10px; gap: 7px; }
+  .brand { min-width: 0; padding: 10px; }
+  .brand h1 { font-size: 17px; }
+  .brand .eyebrow { font-size: 8px; }
+  .coin-panel { min-width: 0; padding: 9px; gap: 7px; }
+  .coin-panel strong, .time-panel strong { font-size: 15px; }
+  .coin-icon { width: 19px; height: 19px; border-width: 3px; }
+  .time-panel { padding: 9px; gap: 8px; }
+  .time-panel .label { display: none; }
+  .small-button { padding: 7px; font-size: 8px; }
+  .mission, .legend { display: none; }
+  .controls { bottom: 10px; gap: 10px; padding: 8px; font-size: 8px; }
+  #toast { top: 88px; width: max-content; max-width: calc(100% - 30px); text-align: center; font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+}

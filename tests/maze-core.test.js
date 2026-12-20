@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  generateMaze,
+  findPath,
+  isPositionFree,
+  moveWithCollisions,
+} from '../maze-core.js';
+
+test('generated maze is connected and has a solvable route', () => {
+  const maze = generateMaze(21, 42);
+  assert.equal(maze.grid.length, 21);
+  assert.equal(maze.grid[0].length, 21);
+  assert.equal(maze.grid[0][0], 1);
+  assert.equal(maze.grid[1][1], 0);
+
+  const path = findPath(maze.grid, maze.start, maze.goal);
+  assert.ok(path.length > 1, 'expected a path through the maze');
+  assert.deepEqual(path[0], maze.start);
+  assert.deepEqual(path.at(-1), maze.goal);
+  for (const cell of path) {
+    assert.equal(maze.grid[cell.y][cell.x], 0);
+  }
+});
+
+test('paths can avoid cells occupied by the player', () => {
+  const maze = generateMaze(11, 7);
+  const blocked = new Set(['5,5']);
+  const path = findPath(maze.grid, maze.start, maze.goal, blocked);
+  assert.ok(path.length > 0);
+  assert.ok(!path.some((cell) => cell.x === 5 && cell.y === 5));
+});
+
+test('walls and other actors block movement', () => {
+  const maze = generateMaze(7, 7);
+  assert.equal(isPositionFree(maze.grid, 1, 1), true);
+  assert.equal(isPositionFree(maze.grid, 0, 0), false);
+  assert.equal(isPositionFree(maze.grid, -1, 1), false);
+
+  const player = { id: 'steve', x: 1, y: 1, radius: 0.28 };
+  const creeper = { id: 'creeper', x: 1.4, y: 1, radius: 0.3 };
+  assert.equal(moveWithCollisions(maze.grid, player, 0.2, 0, [player, creeper]), false);
+
+  creeper.x = 3;
+  assert.equal(moveWithCollisions(maze.grid, player, 0.2, 0, [player, creeper]), true);
+  assert.ok(Math.abs(player.x - 1.2) < 0.001);
+
+  const zombie = { id: 'zombie', x: 1.8, y: 1, radius: 0.3 };
+  assert.equal(moveWithCollisions(maze.grid, zombie, -0.2, 0, [player, zombie]), false);
+  assert.equal(zombie.x, 1.8);
+});

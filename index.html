@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0c171b">
+  <title>Minecraft Maze // Level 01</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="game" aria-label="Minecraft Maze game">
+    <div id="scene" aria-label="3D maze game canvas"></div>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <section class="brand panel">
+        <div class="eyebrow">OVERWORLD / LEVEL 01</div>
+        <h1>MINECRAFT <span>MAZE</span></h1>
+      </section>
+      <section class="coin-panel panel" aria-live="polite">
+        <span class="coin-icon" aria-hidden="true"></span>
+        <div>
+          <div class="label">МОНЕТЫ</div>
+          <strong id="coin-count">0 / 18</strong>
+        </div>
+      </section>
+      <section class="time-panel panel">
+        <div>
+          <div class="label">ВРЕМЯ</div>
+          <strong id="timer">00:00</strong>
+        </div>
+        <button id="pause-button" class="small-button" type="button">PAUSE</button>
+      </section>
+    </header>
+
+    <aside class="mission panel">
+      <div class="label">ЗАДАНИЕ</div>
+      <strong>Соберите все монеты</strong>
+      <span>Не пересекайтесь с мобами</span>
+    </aside>
+
+    <aside class="legend panel" aria-label="Мобы на уровне">
+      <div class="label">ОПАСНЫЕ МОБЫ</div>
+      <div class="legend-row"><i class="mob-dot creeper"></i><span>Creeper</span></div>
+      <div class="legend-row"><i class="mob-dot spider"></i><span>Spider</span></div>
+      <div class="legend-row"><i class="mob-dot skeleton"></i><span>Skeleton</span></div>
+      <div class="legend-row"><i class="mob-dot zombie"></i><span>Zombie</span></div>
+    </aside>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+
+    <footer class="controls panel">
+      <span><b>WASD</b> / <b>ARROWS</b> move</span>
+      <span><b>R</b> restart</span>
+      <span><b>ESC</b> pause</span>
+    </footer>
+
+    <section id="pause-screen" class="overlay hidden" aria-labelledby="pause-title">
+      <div class="modal panel">
+        <div class="eyebrow">GAME PAUSED</div>
+        <h2 id="pause-title">TAKE A BREATH</h2>
+        <p>Лабиринт подождёт. Мобы тоже.</p>
+        <button id="resume-button" class="primary-button" type="button">RESUME</button>
+        <button id="pause-restart-button" class="secondary-button" type="button">RESTART LEVEL</button>
+      </div>
+    </section>
+
+    <section id="win-screen" class="overlay hidden" aria-labelledby="win-title">
+      <div class="modal panel win-modal">
+        <div class="eyebrow">LEVEL 01 COMPLETE</div>
+        <h2 id="win-title">MAZE CLEARED</h2>
+        <p>Все монеты собраны. Стив жив.</p>
+        <div class="result-stats">
+          <div><span class="label">COINS</span><strong id="final-coins">18 / 18</strong></div>
+          <div><span class="label">TIME</span><strong id="final-time">00:00</strong></div>
+        </div>
+        <button id="win-restart-button" class="primary-button" type="button">PLAY AGAIN</button>
+      </div>
+    </section>
+
+    <div id="loading">LOADING OVERWORLD...</div>
+  </main>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
