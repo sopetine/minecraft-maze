@@ -96,7 +96,7 @@ function blockTexture(base, fleck, kind = 'stone') {
 }
 
 function faceTexture(kind) {
-  const skins = { steve: '#b98462', creeper: '#55a84e', zombie: '#78a85e', skeleton: '#d9ddcf' };
+  const skins = { steve: '#d89b6a', creeper: '#35f05a', zombie: '#9be15d', skeleton: '#f4f7ff' };
   return makeTexture((context, size) => {
     const rect = (color, x, y, width = 1, height = 1) => {
       context.fillStyle = color;
@@ -130,6 +130,14 @@ function standard(color = 0xffffff, map = null) {
   return new THREE.MeshStandardMaterial({ color, map, roughness: 0.86, metalness: 0 });
 }
 
+function character(color = 0xffffff, map = null) {
+  const material = standard(color, map);
+  material.emissive.set(map ? 0x222222 : color);
+  material.emissiveIntensity = map ? 0.12 : 0.24;
+  material.roughness = 0.65;
+  return material;
+}
+
 function createMaterials() {
   const floorATexture = blockTexture('#f6d88a', '#fff1b8');
   const floorBTexture = blockTexture('#e9c36f', '#f9dfa0');
@@ -144,11 +152,11 @@ function createMaterials() {
     bushDark: standard(0xffffff, blockTexture('#1f5a35', '#2f7d3a')),
     bush: standard(0xffffff, blockTexture('#2f8f3f', '#55b84e')),
     bushLight: standard(0xffffff, blockTexture('#55b84e', '#83d65e')),
-    coin: new THREE.MeshStandardMaterial({ color: 0xffd52a, emissive: 0x9a6a00, emissiveIntensity: 0.45, roughness: 0.35, metalness: 0.55 }),
-    coinRim: new THREE.MeshStandardMaterial({ color: 0xfff59a, emissive: 0xb88700, emissiveIntensity: 0.3, roughness: 0.3, metalness: 0.45 }),
+    coin: new THREE.MeshStandardMaterial({ color: 0xffe600, emissive: 0xffa000, emissiveIntensity: 0.85, roughness: 0.25, metalness: 0.25, toneMapped: false }),
+    coinRim: new THREE.MeshStandardMaterial({ color: 0x5a3200, emissive: 0x2b1700, emissiveIntensity: 0.25, roughness: 0.4, metalness: 0.15, toneMapped: false }),
   };
-  coinGeometry = new THREE.CylinderGeometry(0.29, 0.29, 0.08, 12);
-  coinRimGeometry = new THREE.TorusGeometry(0.32, 0.035, 6, 12);
+  coinGeometry = new THREE.CylinderGeometry(0.32, 0.32, 0.09, 16);
+  coinRimGeometry = new THREE.TorusGeometry(0.36, 0.045, 6, 16);
   bushGeometry = new THREE.IcosahedronGeometry(0.72, 0);
   bushSmallGeometry = new THREE.IcosahedronGeometry(0.5, 0);
   effectRingGeometry = new THREE.RingGeometry(0.16, 0.28, 24);
@@ -174,15 +182,15 @@ function addBox(parent, width, height, depth, material, x, y, z) {
 function createHumanoid(type) {
   const group = new THREE.Group();
   const configs = {
-    steve: { skin: 0xb98462, shirt: 0x28a7a0, pants: 0x3155a5 },
-    skeleton: { skin: 0xd9ddcf, shirt: 0xd9ddcf, pants: 0xb9c2b4 },
-    zombie: { skin: 0x78a85e, shirt: 0x5b4b88, pants: 0x34445c },
+    steve: { skin: 0xd89b6a, shirt: 0x00c8ff, pants: 0x2447ff },
+    skeleton: { skin: 0xf4f7ff, shirt: 0xf4f7ff, pants: 0x9fb4d8 },
+    zombie: { skin: 0x9be15d, shirt: 0x7c3cff, pants: 0x1f2d4d },
   };
   const config = configs[type];
-  const skin = standard(config.skin);
-  const shirt = standard(config.shirt);
-  const pants = standard(config.pants);
-  const face = standard(0xffffff, faceTexture(type));
+  const skin = character(config.skin);
+  const shirt = character(config.shirt);
+  const pants = character(config.pants);
+  const face = character(0xffffff, faceTexture(type));
   const headMaterials = [skin, skin, skin, skin, face, skin];
   addBox(group, 0.62, 0.62, 0.62, headMaterials, 0, 1.65, 0);
   addBox(group, 0.62, 0.72, 0.34, shirt, 0, 0.95, 0);
@@ -198,7 +206,7 @@ function createHumanoid(type) {
     rightArm.position.z = 0.3;
   }
   if (type === 'skeleton') {
-    const ribMaterial = standard(0x53615a);
+    const ribMaterial = character(0x26354a);
     for (let i = 0; i < 3; i += 1) addBox(group, 0.48, 0.055, 0.035, ribMaterial, 0, 1.15 - i * 0.15, 0.19);
   }
   leftArm.userData.baseX = leftArm.rotation.x;
@@ -209,9 +217,9 @@ function createHumanoid(type) {
 
 function createCreeper() {
   const group = new THREE.Group();
-  const green = standard(0x55a84e);
-  const darkGreen = standard(0x3e8139);
-  const face = standard(0xffffff, faceTexture('creeper'));
+  const green = character(0x35f05a);
+  const darkGreen = character(0x087a32);
+  const face = character(0xffffff, faceTexture('creeper'));
   addBox(group, 0.68, 0.78, 0.42, green, 0, 0.88, 0);
   addBox(group, 0.68, 0.68, 0.68, [green, green, green, green, face, green], 0, 1.58, 0);
   const legs = [];
@@ -224,9 +232,9 @@ function createCreeper() {
 
 function createSpider() {
   const group = new THREE.Group();
-  const body = standard(0x4b352e);
-  const dark = standard(0x261f1d);
-  const face = standard(0xffffff, faceTexture('zombie'));
+  const body = character(0x8c4b32);
+  const dark = character(0x291a2e);
+  const face = character(0xffffff, faceTexture('zombie'));
   addBox(group, 0.72, 0.32, 0.78, body, 0, 0.38, 0);
   addBox(group, 0.44, 0.28, 0.42, [body, body, body, body, face, body], 0, 0.42, 0.48);
   const spiderLegs = [];
@@ -261,13 +269,34 @@ function syncActor(actor) {
 
 function createActor(type, cell, radius, id) {
   const group = createModel(type);
+  const isPlayer = type === 'steve';
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(radius * CELL_SIZE * 0.82, radius * CELL_SIZE * 1.08, 24),
-    new THREE.MeshBasicMaterial({ color: type === 'steve' ? 0x9bd67e : 0xef8b72, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false }),
+    new THREE.RingGeometry(radius * CELL_SIZE * 0.9, radius * CELL_SIZE * 1.18, 24),
+    new THREE.MeshBasicMaterial({
+      color: isPlayer ? 0x00e5ff : 0xff4040,
+      transparent: true, opacity: isPlayer ? 0.9 : 0.8,
+      side: THREE.DoubleSide, depthWrite: false, toneMapped: false,
+    }),
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.025;
   group.add(ring);
+  if (isPlayer) {
+    const glow = new THREE.Mesh(
+      new THREE.RingGeometry(radius * CELL_SIZE * 1.15, radius * CELL_SIZE * 1.65, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0x66f6ff, transparent: true, opacity: 0.22,
+        side: THREE.DoubleSide, depthWrite: false, toneMapped: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    glow.rotation.x = -Math.PI / 2;
+    glow.position.y = 0.035;
+    group.add(glow);
+    const light = new THREE.PointLight(0x66f6ff, 1.1, 4.5, 2);
+    light.position.y = 1.1;
+    group.add(light);
+  }
   levelGroup.add(group);
   const actor = {
     id, type, x: cell.x, y: cell.y, radius, group, path: [], wait: 0, walkPhase: 0,
