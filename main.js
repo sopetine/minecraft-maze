@@ -32,6 +32,30 @@ const LEVELS = [
       background: 0x141b2d,
     },
   },
+  {
+    location: 'CAVES', type: 'classic', size: 29, coinCount: 32, enemyCount: 10, enemySpeed: 0.74, exitColor: 0x7dd3fc,
+    theme: {
+      floorA: ['#b8c9b0', '#d9e4c8'], floorB: ['#9fb59f', '#c2d2b5'], ground: ['#17272a', '#243b3a'],
+      bushDark: ['#24443f', '#35625a'], bush: ['#3f7565', '#5b9980'], bushLight: ['#79a98c', '#a5c5a0'],
+      background: 0x101f24,
+    },
+  },
+  {
+    location: 'DESERT', type: 'braided', size: 31, coinCount: 36, enemyCount: 12, enemySpeed: 0.8, exitColor: 0xffd166,
+    theme: {
+      floorA: ['#e7c98f', '#f7e2b0'], floorB: ['#d6b37a', '#edd09a'], ground: ['#3a2930', '#51353a'],
+      bushDark: ['#6b4b3a', '#8a6247'], bush: ['#4f8a70', '#6fa584'], bushLight: ['#91b78a', '#b9d29a'],
+      background: 0x2b1d28,
+    },
+  },
+  {
+    location: 'FROZEN', type: 'labyrinth', size: 33, coinCount: 40, enemyCount: 14, enemySpeed: 0.86, exitColor: 0xa5f3fc,
+    theme: {
+      floorA: ['#b8e0d8', '#e0f5ef'], floorB: ['#9ccdc5', '#c9e9e2'], ground: ['#101d2b', '#1b3040'],
+      bushDark: ['#1f3547', '#31536a'], bush: ['#315f78', '#4c8295'], bushLight: ['#66a3a0', '#96c9b8'],
+      background: 0x0b1420,
+    },
+  },
 ];
 const $ = (id) => document.getElementById(id);
 const ui = {

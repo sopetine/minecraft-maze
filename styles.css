@@ -117,7 +117,7 @@ button { font: inherit; }
   .time-panel { padding: 9px; gap: 8px; }
   .time-panel .label { display: none; }
   .small-button { padding: 7px; font-size: 8px; }
-  .level-select { top: 88px; left: 10px; width: auto; padding: 8px; display: flex; gap: 4px; }
+  .level-select { top: 88px; left: 10px; width: auto; max-width: calc(100% - 20px); padding: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
   .level-select .label { display: none; }
   .level-button { width: auto; margin: 0; padding: 6px; font-size: 8px; }
   .level-button span { display: none; }
