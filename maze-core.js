@@ -19,7 +19,7 @@ function shuffled(items, random) {
   return result;
 }
 
-export const MAZE_TYPES = ['braided', 'open', 'classic'];
+export const MAZE_TYPES = ['braided', 'open', 'classic', 'labyrinth'];
 
 function adjacentCells(x, y, size) {
   return [
@@ -149,7 +149,7 @@ export function generateMaze(size = 21, seed = 42, type = 'braided') {
       if (horizontal !== vertical) loopWalls.push({ x, y });
     }
   }
-  const loopRatio = { classic: 0.2, braided: 0.55, open: 0.65 }[type];
+  const loopRatio = { classic: 0.2, braided: 0.55, open: 0.65, labyrinth: 0.08 }[type];
   const loops = shuffled(loopWalls, random).slice(0, Math.floor(size * loopRatio));
   for (const { x, y } of loops) grid[y][x] = 0;
 
@@ -158,7 +158,7 @@ export function generateMaze(size = 21, seed = 42, type = 'braided') {
 
   const start = { x: 1, y: 1 };
   const goal = { x: size - 2, y: size - 2 };
-  carveAlternateRoutes(grid, start, goal, random);
+  if (type !== 'labyrinth') carveAlternateRoutes(grid, start, goal, random);
 
   return { size, grid, start, goal, type };
 }

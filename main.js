@@ -1,19 +1,36 @@
 import * as THREE from './vendor/three.module.js';
-import { generateMaze, findPath, moveWithCollisions, MAZE_TYPES } from './maze-core.js';
+import { generateMaze, findPath, moveWithCollisions } from './maze-core.js';
 
-const SIZE = 21;
 const CELL_SIZE = 2.2;
 const WALL_HEIGHT = 1.55;
-const COIN_COUNT = 18;
 const PLAYER_SPEED = 2.8;
 const ENEMY_SPEED = 0.48;
 const SEED = 20261220;
+const ENEMY_TYPES = ['creeper', 'spider', 'skeleton', 'zombie'];
+const LEVELS = [
+  {
+    location: 'OVERWORLD', type: 'braided', size: 21, coinCount: 18, enemyCount: 4, enemySpeed: ENEMY_SPEED,
+    theme: {
+      floorA: 0xffffff, floorB: 0xffffff, ground: 0xffffff,
+      bushDark: 0xffffff, bush: 0xffffff, bushLight: 0xffffff, background: 0x10252a,
+    },
+  },
+  {
+    location: 'NETHER', type: 'labyrinth', size: 25, coinCount: 24, enemyCount: 6, enemySpeed: 0.62,
+    theme: {
+      floorA: 0xff9b7a, floorB: 0xe87562, ground: 0x8c3f55,
+      bushDark: 0xb04a5a, bush: 0xff6b5a, bushLight: 0xffa65a, background: 0x2a1018,
+    },
+  },
+];
 const $ = (id) => document.getElementById(id);
 const ui = {
   scene: $('scene'), loading: $('loading'), coinCount: $('coin-count'), timer: $('timer'),
   pauseButton: $('pause-button'), pauseScreen: $('pause-screen'), winScreen: $('win-screen'),
   resumeButton: $('resume-button'), pauseRestart: $('pause-restart-button'),
   winRestart: $('win-restart-button'), finalCoins: $('final-coins'), finalTime: $('final-time'),
+  levelLabel: $('level-label'), missionTitle: $('mission-title'),
+  winEyebrow: $('win-eyebrow'), winTitle: $('win-title'), winMessage: $('win-message'),
   toast: $('toast'),
 };
 
@@ -27,6 +44,8 @@ let floorCells = [];
 let player;
 let enemies = [];
 let coins = [];
+let exit = null;
+let exitOpen = false;
 const effects = [];
 let materials = {};
 let coinGeometry;
@@ -162,6 +181,17 @@ function createMaterials() {
   effectRingGeometry = new THREE.RingGeometry(0.16, 0.28, 24);
   effectParticleGeometry = new THREE.BoxGeometry(0.11, 0.11, 0.11);
   for (const material of [materials.bushDark, materials.bush, materials.bushLight]) material.flatShading = true;
+}
+
+function applyLevelTheme(config) {
+  for (const [key, value] of Object.entries(config.theme)) {
+    if (key === 'background') {
+      scene.background.set(value);
+      scene.fog.color.set(value);
+    } else {
+      materials[key].color.set(value);
+    }
+  }
 }
 
 function boxGeometry(width, height, depth) {
@@ -365,14 +395,15 @@ function createFloorAndWalls() {
 }
 
 function createCoins() {
+  const targetCount = LEVELS[levelIndex].coinCount;
   const candidates = shuffle(floorCells.filter((cell) => Math.hypot(cell.x - maze.start.x, cell.y - maze.start.y) > 2));
   const selected = [];
   for (const cell of candidates) {
-    if (selected.length >= COIN_COUNT) break;
+    if (selected.length >= targetCount) break;
     if (selected.every((other) => Math.hypot(cell.x - other.x, cell.y - other.y) >= 2.4)) selected.push(cell);
   }
   for (const cell of candidates) {
-    if (selected.length >= COIN_COUNT) break;
+    if (selected.length >= targetCount) break;
     if (!selected.includes(cell)) selected.push(cell);
   }
   coins = selected.map((cell) => {
@@ -390,28 +421,61 @@ function createCoins() {
   });
 }
 
-function chooseSpawns() {
+function chooseSpawns(count) {
   const candidates = shuffle(floorCells.filter((cell) => Math.hypot(cell.x - maze.start.x, cell.y - maze.start.y) > 5));
   const chosen = [];
   for (const cell of candidates) {
     if (chosen.every((other) => Math.hypot(cell.x - other.x, cell.y - other.y) >= 4)) chosen.push(cell);
-    if (chosen.length === 4) break;
+    if (chosen.length === count) break;
   }
   for (const cell of candidates) {
-    if (chosen.length === 4) break;
+    if (chosen.length === count) break;
     if (!chosen.includes(cell)) chosen.push(cell);
   }
   return chosen;
 }
 
+function createExit() {
+  const position = cellToWorld(maze.goal.x, maze.goal.y);
+  const color = LEVELS[levelIndex].location === 'NETHER' ? 0xff7f50 : 0x66f6ff;
+  const group = new THREE.Group();
+  group.position.set(position.x, 0, position.z);
+  const ringMaterial = new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity: 0.9, side: THREE.DoubleSide,
+    depthWrite: false, toneMapped: false,
+  });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.08, 8, 24), ringMaterial);
+  ring.position.y = 1;
+  group.add(ring);
+  const disk = new THREE.Mesh(
+    new THREE.CircleGeometry(0.54, 24),
+    new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.18, side: THREE.DoubleSide,
+      depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending,
+    }),
+  );
+  disk.position.y = 1;
+  group.add(disk);
+  const floorRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 24), ringMaterial);
+  floorRing.rotation.x = -Math.PI / 2;
+  floorRing.position.y = 0.04;
+  group.add(floorRing);
+  const light = new THREE.PointLight(color, 1.2, 4, 2);
+  light.position.y = 1;
+  group.add(light);
+  group.visible = false;
+  levelGroup.add(group);
+  exit = { x: maze.goal.x, y: maze.goal.y, group, ring, disk };
+}
+
 function resetLevel() {
   if (levelGroup) scene.remove(levelGroup);
   clearEffects();
-  const type = MAZE_TYPES[levelIndex % MAZE_TYPES.length];
+  const config = LEVELS[levelIndex];
   const levelSeed = SEED + levelIndex * 101;
-  levelIndex += 1;
   random = createRandom(levelSeed);
-  maze = generateMaze(SIZE, levelSeed, type);
+  maze = generateMaze(config.size, levelSeed, config.type);
+  applyLevelTheme(config);
   floorCells = [];
   for (let y = 0; y < maze.size; y += 1) {
     for (let x = 0; x < maze.size; x += 1) if (maze.grid[y][x] === 0) floorCells.push({ x, y });
@@ -420,11 +484,14 @@ function resetLevel() {
   scene.add(levelGroup);
   createFloorAndWalls();
   createCoins();
+  exitOpen = false;
+  createExit();
   player = createActor('steve', maze.start, 0.28, 'steve');
-  const spawns = chooseSpawns();
-  enemies = ['creeper', 'spider', 'skeleton', 'zombie'].map((type, index) => (
-    createActor(type, spawns[index], type === 'spider' ? 0.34 : 0.3, type)
-  ));
+  const spawns = chooseSpawns(config.enemyCount);
+  enemies = Array.from({ length: config.enemyCount }, (_, index) => {
+    const type = ENEMY_TYPES[index % ENEMY_TYPES.length];
+    return createActor(type, spawns[index], type === 'spider' ? 0.34 : 0.3, `${type}-${index}`);
+  });
   elapsed = 0;
   paused = false;
   won = false;
@@ -432,8 +499,12 @@ function resetLevel() {
   ui.pauseScreen.classList.add('hidden');
   ui.winScreen.classList.add('hidden');
   ui.pauseButton.textContent = 'PAUSE';
+  ui.levelLabel.textContent = `${config.location} / LEVEL 0${levelIndex + 1}`;
+  ui.missionTitle.textContent = 'Соберите все монеты';
+  document.title = `Minecraft Maze // Level 0${levelIndex + 1}`;
   updateHUD();
-  showToast(`Лабиринт: ${type}. Светлые клетки — путь, зелёные кусты — стена.`, 2800);
+  fitCamera();
+  showToast(`Лабиринт: ${config.type}. Светлые клетки — путь, кусты — стена.`, 2800);
 }
 
 function initScene() {
@@ -610,6 +681,7 @@ function updateBotFights() {
 }
 
 function updateEnemies(dt) {
+  const enemySpeed = LEVELS[levelIndex].enemySpeed;
   for (const enemy of enemies) {
     if (enemy.defeated) {
       enemy.respawnTimer -= dt;
@@ -637,7 +709,7 @@ function updateEnemies(dt) {
       enemy.path.shift();
       continue;
     }
-    const step = Math.min(distance, ENEMY_SPEED * dt);
+    const step = Math.min(distance, enemySpeed * dt);
     const moved = moveWithCollisions(maze.grid, enemy, dx / distance * step, dy / distance * step);
     if (!moved) {
       enemy.path = [];
@@ -712,6 +784,31 @@ function updateCoins(dt) {
   }
 }
 
+function openExit() {
+  if (exitOpen || !exit) return;
+  exitOpen = true;
+  exit.group.visible = true;
+  ui.missionTitle.textContent = 'Дойдите до выхода';
+  showToast('Все монеты собраны. Выход открыт!', 3500);
+}
+
+function checkExit() {
+  if (!exitOpen || !exit || Math.hypot(player.x - exit.x, player.y - exit.y) >= 0.55) return;
+  if (levelIndex < LEVELS.length - 1) {
+    levelIndex += 1;
+    resetLevel();
+    showToast(`Уровень ${levelIndex + 1}: ${LEVELS[levelIndex].location}. Более сложный лабиринт!`, 3500);
+  } else {
+    finishLevel();
+  }
+}
+
+function updateExit() {
+  if (!exitOpen || !exit) return;
+  exit.ring.scale.setScalar(1 + Math.sin(elapsed * 4) * 0.06);
+  exit.disk.material.opacity = 0.14 + Math.sin(elapsed * 4) * 0.06;
+}
+
 function collectNearbyCoins() {
   for (const coin of coins) {
     if (coin.collected || Math.hypot(player.x - coin.x, player.y - coin.y) >= 0.48) continue;
@@ -721,12 +818,15 @@ function collectNearbyCoins() {
     updateHUD();
     ui.coinCount.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 180 });
   }
-  if (coins.every((coin) => coin.collected) && !won) finishLevel();
+  if (coins.every((coin) => coin.collected) && !exitOpen) openExit();
 }
 
 function finishLevel() {
   won = true;
   keys.clear();
+  ui.winEyebrow.textContent = `LEVEL 0${levelIndex + 1} COMPLETE`;
+  ui.winTitle.textContent = 'MAZE CLEARED';
+  ui.winMessage.textContent = `Все монеты собраны. ${LEVELS[levelIndex].location} пройден.`;
   ui.finalCoins.textContent = `${coins.length} / ${coins.length}`;
   ui.finalTime.textContent = formatTime(elapsed);
   ui.winScreen.classList.remove('hidden');
@@ -773,7 +873,10 @@ function setupInput() {
   ui.pauseButton.addEventListener('click', () => setPaused(!paused));
   ui.resumeButton.addEventListener('click', () => setPaused(false));
   ui.pauseRestart.addEventListener('click', resetLevel);
-  ui.winRestart.addEventListener('click', resetLevel);
+  ui.winRestart.addEventListener('click', () => {
+    levelIndex = 0;
+    resetLevel();
+  });
   window.addEventListener('resize', onResize);
 }
 
@@ -788,6 +891,8 @@ function animate(now) {
     updateBotFights();
     for (const actor of [player, ...enemies]) syncActor(actor);
     collectNearbyCoins();
+    checkExit();
+    updateExit();
     updateCoins(dt);
     updateHUD();
   }
@@ -806,6 +911,11 @@ function init() {
       getState: () => ({
         grid: maze.grid.map((row) => [...row]),
         type: maze.type,
+        size: maze.size,
+        level: levelIndex + 1,
+        location: LEVELS[levelIndex].location,
+        exitOpen,
+        exit: exit ? { x: exit.x, y: exit.y, visible: exit.group.visible } : null,
         player: { x: player.x, y: player.y },
         enemies: enemies.map((enemy) => ({
           type: enemy.type, x: enemy.x, y: enemy.y, radius: enemy.radius,

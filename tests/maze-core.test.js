@@ -75,3 +75,13 @@ test('maze types produce distinct layouts', () => {
   assert.notDeepEqual(layouts[1].grid, layouts[2].grid);
   assert.notDeepEqual(layouts[0].grid, layouts[2].grid);
 });
+
+test('labyrinth mazes are connected and more restrictive', () => {
+  const maze = generateMaze(25, 42, 'labyrinth');
+  const braided = generateMaze(25, 42, 'braided');
+  const openCells = (grid) => grid.flat().filter((cell) => cell === 0).length;
+
+  assert.equal(maze.type, 'labyrinth');
+  assert.ok(findPath(maze.grid, maze.start, maze.goal).length > 1);
+  assert.ok(openCells(maze.grid) < openCells(braided.grid));
+});

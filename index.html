@@ -14,7 +14,7 @@
 
     <header class="topbar">
       <section class="brand panel">
-        <div class="eyebrow">OVERWORLD / LEVEL 01</div>
+        <div class="eyebrow" id="level-label">OVERWORLD / LEVEL 01</div>
         <h1>MINECRAFT <span>MAZE</span></h1>
       </section>
       <section class="coin-panel panel" aria-live="polite">
@@ -35,8 +35,8 @@
 
     <aside class="mission panel">
       <div class="label">ЗАДАНИЕ</div>
-      <strong>Соберите все монеты</strong>
-      <span>Светлые клетки — путь, зелёные кусты — стена.<br>Мобы дерутся и не блокируют движение.</span>
+      <strong id="mission-title">Соберите все монеты</strong>
+      <span>Светлые клетки — путь, кусты — стена.<br>Мобы дерутся и не блокируют движение.</span>
     </aside>
 
     <aside class="legend panel" aria-label="Мобы на уровне">
@@ -67,9 +67,9 @@
 
     <section id="win-screen" class="overlay hidden" aria-labelledby="win-title">
       <div class="modal panel win-modal">
-        <div class="eyebrow">LEVEL 01 COMPLETE</div>
+        <div class="eyebrow" id="win-eyebrow">LEVEL 01 COMPLETE</div>
         <h2 id="win-title">MAZE CLEARED</h2>
-        <p>Все монеты собраны. Стив жив.</p>
+        <p id="win-message">Все монеты собраны. Стив жив.</p>
         <div class="result-stats">
           <div><span class="label">COINS</span><strong id="final-coins">18 / 18</strong></div>
           <div><span class="label">TIME</span><strong id="final-time">00:00</strong></div>
