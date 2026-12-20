@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import { generateMaze, findPath, moveWithCollisions, cellKey } from './maze-core.js';
+import { generateMaze, findPath, moveWithCollisions, cellKey, MAZE_TYPES } from './maze-core.js';
 
 const SIZE = 21;
 const CELL_SIZE = 2.2;
@@ -22,6 +22,7 @@ let camera;
 let renderer;
 let levelGroup;
 let maze;
+let levelIndex = 0;
 let floorCells = [];
 let player;
 let enemies = [];
@@ -127,7 +128,7 @@ function standard(color = 0xffffff, map = null) {
 function createMaterials() {
   const floorATexture = blockTexture('#f6d88a', '#fff1b8');
   const floorBTexture = blockTexture('#e9c36f', '#f9dfa0');
-  const ground = blockTexture('#0b1120', '#162238');
+  const ground = blockTexture('#1d2a24', '#2b3a2d');
   ground.wrapS = THREE.RepeatWrapping;
   ground.wrapT = THREE.RepeatWrapping;
   ground.repeat.set(28, 28);
@@ -135,11 +136,11 @@ function createMaterials() {
     floorA: new THREE.MeshBasicMaterial({ map: floorATexture }),
     floorB: new THREE.MeshBasicMaterial({ map: floorBTexture }),
     ground: standard(0xffffff, ground),
-    stone: standard(0xffffff, blockTexture('#172554', '#334155')),
-    stoneTop: standard(0xffffff, blockTexture('#0f172a', '#1e293b')),
-    edge: new THREE.LineBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.9 }),
-    coin: new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x0e7490, emissiveIntensity: 0.45, roughness: 0.35, metalness: 0.55 }),
-    coinRim: new THREE.MeshStandardMaterial({ color: 0xcffafe, emissive: 0x0891b2, emissiveIntensity: 0.3, roughness: 0.3, metalness: 0.45 }),
+    stone: standard(0xffffff, blockTexture('#3b3a32', '#5a5546')),
+    stoneTop: standard(0xffffff, blockTexture('#24271f', '#3d4234')),
+    edge: new THREE.LineBasicMaterial({ color: 0x11150f, transparent: true, opacity: 0.85 }),
+    coin: new THREE.MeshStandardMaterial({ color: 0xffc843, emissive: 0x7a4500, emissiveIntensity: 0.45, roughness: 0.35, metalness: 0.55 }),
+    coinRim: new THREE.MeshStandardMaterial({ color: 0xffe58a, emissive: 0x8a5200, emissiveIntensity: 0.3, roughness: 0.3, metalness: 0.45 }),
   };
   coinGeometry = new THREE.CylinderGeometry(0.29, 0.29, 0.08, 12);
   coinRimGeometry = new THREE.TorusGeometry(0.32, 0.035, 6, 12);
@@ -332,8 +333,11 @@ function chooseSpawns() {
 
 function resetLevel() {
   if (levelGroup) scene.remove(levelGroup);
-  random = createRandom(SEED);
-  maze = generateMaze(SIZE, SEED);
+  const type = MAZE_TYPES[levelIndex % MAZE_TYPES.length];
+  const levelSeed = SEED + levelIndex * 101;
+  levelIndex += 1;
+  random = createRandom(levelSeed);
+  maze = generateMaze(SIZE, levelSeed, type);
   floorCells = [];
   for (let y = 0; y < maze.size; y += 1) {
     for (let x = 0; x < maze.size; x += 1) if (maze.grid[y][x] === 0) floorCells.push({ x, y });
@@ -355,7 +359,7 @@ function resetLevel() {
   ui.winScreen.classList.add('hidden');
   ui.pauseButton.textContent = 'PAUSE';
   updateHUD();
-  showToast('Соберите все монеты. Не пересекайтесь с мобами.', 2800);
+  showToast(`Лабиринт: ${type}. Светлые клетки — путь, тёмные — стена.`, 2800);
 }
 
 function initScene() {
@@ -634,6 +638,7 @@ function init() {
     window.__mazeGame = {
       getState: () => ({
         grid: maze.grid.map((row) => [...row]),
+        type: maze.type,
         player: { x: player.x, y: player.y },
         enemies: enemies.map((enemy) => ({ type: enemy.type, x: enemy.x, y: enemy.y, radius: enemy.radius })),
         coins: coins.filter((coin) => !coin.collected).map((coin) => ({ x: coin.x, y: coin.y })),

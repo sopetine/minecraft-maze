@@ -19,10 +19,93 @@ function shuffled(items, random) {
   return result;
 }
 
-export function generateMaze(size = 21, seed = 42) {
+export const MAZE_TYPES = ['braided', 'open', 'classic'];
+
+function adjacentCells(x, y, size) {
+  return [
+    { x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 },
+  ].filter((cell) => cell.x >= 0 && cell.y >= 0 && cell.x < size && cell.y < size);
+}
+
+function braidDeadEnds(grid, random) {
+  const size = grid.length;
+  for (let y = 1; y < size - 1; y += 1) {
+    for (let x = 1; x < size - 1; x += 1) {
+      if (grid[y][x] !== 0) continue;
+      const openNeighbors = adjacentCells(x, y, size).filter((cell) => grid[cell.y][cell.x] === 0);
+      if (openNeighbors.length !== 1) continue;
+      const wallOptions = adjacentCells(x, y, size).filter((cell) => {
+        if (grid[cell.y][cell.x] !== 1) return false;
+        return adjacentCells(cell.x, cell.y, size).some((neighbor) => (
+          grid[neighbor.y][neighbor.x] === 0 && (neighbor.x !== x || neighbor.y !== y)
+        ));
+      });
+      if (!wallOptions.length) continue;
+      const wall = wallOptions[Math.floor(random() * wallOptions.length)];
+      grid[wall.y][wall.x] = 0;
+    }
+  }
+}
+
+function carveRooms(grid, random, count) {
+  const size = grid.length;
+  const floorCells = [];
+  for (let y = 1; y < size - 1; y += 1) {
+    for (let x = 1; x < size - 1; x += 1) if (grid[y][x] === 0) floorCells.push({ x, y });
+  }
+  for (let i = 0; i < count && floorCells.length; i += 1) {
+    const center = floorCells[Math.floor(random() * floorCells.length)];
+    const roomSize = random() > 0.5 ? 2 : 3;
+    const maxOrigin = size - roomSize - 1;
+    const x = Math.max(1, Math.min(maxOrigin, center.x - Math.floor(roomSize / 2)));
+    const y = Math.max(1, Math.min(maxOrigin, center.y - Math.floor(roomSize / 2)));
+    for (let roomY = y; roomY < y + roomSize; roomY += 1) {
+      for (let roomX = x; roomX < x + roomSize; roomX += 1) grid[roomY][roomX] = 0;
+    }
+  }
+}
+
+function carveAlternateRoutes(grid, start, goal, random) {
+  const size = grid.length;
+  const startKey = cellKey(start.x, start.y);
+  const goalKey = cellKey(goal.x, goal.y);
+  const openGrid = Array.from({ length: size }, (_, y) => (
+    Array.from({ length: size }, (_, x) => (
+      x > 0 && y > 0 && x < size - 1 && y < size - 1 ? 0 : 1
+    ))
+  ));
+
+  for (let attempt = 0; attempt < 16; attempt += 1) {
+    const waypoint = {
+      x: 1 + Math.floor(random() * (size - 2)),
+      y: 1 + Math.floor(random() * (size - 2)),
+    };
+    if ((waypoint.x === start.x && waypoint.y === start.y) || (waypoint.x === goal.x && waypoint.y === goal.y)) continue;
+    const first = findPath(openGrid, start, waypoint);
+    const second = findPath(openGrid, waypoint, goal);
+    if (!first.length || !second.length) continue;
+    const route = [...first, ...second.slice(1)];
+    const routeKeys = route.map((cell) => cellKey(cell.x, cell.y));
+    if (new Set(routeKeys).size !== routeKeys.length) continue;
+    const blocked = new Set(routeKeys.filter((key) => key !== startKey && key !== goalKey));
+    const alternate = findPath(openGrid, start, goal, blocked);
+    if (!alternate.length) continue;
+    for (const cell of [...route, ...alternate]) grid[cell.y][cell.x] = 0;
+    return;
+  }
+
+  // Keep a deterministic two-route fallback without opening the outer border.
+  for (let y = start.y; y <= goal.y; y += 1) grid[y][start.x] = 0;
+  for (let x = start.x; x <= goal.x; x += 1) grid[goal.y][x] = 0;
+  for (let x = start.x; x <= goal.x; x += 1) grid[start.y][x] = 0;
+  for (let y = start.y; y <= goal.y; y += 1) grid[y][goal.x] = 0;
+}
+
+export function generateMaze(size = 21, seed = 42, type = 'braided') {
   if (!Number.isInteger(size) || size < 5 || size % 2 === 0) {
     throw new Error('Maze size must be an odd integer of at least 5');
   }
+  if (!MAZE_TYPES.includes(type)) throw new Error(`Unknown maze type: ${type}`);
 
   const random = createRandom(seed);
   const grid = Array.from({ length: size }, () => Array(size).fill(1));
@@ -57,7 +140,6 @@ export function generateMaze(size = 21, seed = 42) {
     stack.push({ x: nextX, y: nextY });
   }
 
-  // A few loops keep the medium maze interesting without making it ambiguous.
   const loopWalls = [];
   for (let y = 1; y < size - 1; y += 1) {
     for (let x = 1; x < size - 1; x += 1) {
@@ -67,15 +149,18 @@ export function generateMaze(size = 21, seed = 42) {
       if (horizontal !== vertical) loopWalls.push({ x, y });
     }
   }
-  const loops = shuffled(loopWalls, random).slice(0, Math.floor(size * 0.35));
+  const loopRatio = { classic: 0.2, braided: 0.55, open: 0.65 }[type];
+  const loops = shuffled(loopWalls, random).slice(0, Math.floor(size * loopRatio));
   for (const { x, y } of loops) grid[y][x] = 0;
 
-  return {
-    size,
-    grid,
-    start: { x: 1, y: 1 },
-    goal: { x: size - 2, y: size - 2 },
-  };
+  if (type === 'braided') braidDeadEnds(grid, random);
+  if (type === 'open') carveRooms(grid, random, 5);
+
+  const start = { x: 1, y: 1 };
+  const goal = { x: size - 2, y: size - 2 };
+  carveAlternateRoutes(grid, start, goal, random);
+
+  return { size, grid, start, goal, type };
 }
 
 export function findPath(grid, start, goal, blocked = new Set()) {

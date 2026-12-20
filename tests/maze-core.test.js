@@ -1,11 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  cellKey,
   generateMaze,
   findPath,
   isPositionFree,
   moveWithCollisions,
 } from '../maze-core.js';
+
+function assertAlternateRoutes(maze) {
+  const { grid, start, goal } = maze;
+  for (let y = 1; y < grid.length - 1; y += 1) {
+    for (let x = 1; x < grid.length - 1; x += 1) {
+      if (grid[y][x] !== 0) continue;
+      if ((x === start.x && y === start.y) || (x === goal.x && y === goal.y)) continue;
+      const path = findPath(grid, start, goal, new Set([cellKey(x, y)]));
+      assert.ok(path.length > 0, `expected another route when blocking ${x},${y}`);
+    }
+  }
+}
 
 test('generated maze is connected and has a solvable route', () => {
   const maze = generateMaze(21, 42);
@@ -48,4 +61,20 @@ test('walls and other actors block movement', () => {
   const zombie = { id: 'zombie', x: 1.8, y: 1, radius: 0.3 };
   assert.equal(moveWithCollisions(maze.grid, zombie, -0.2, 0, [player, zombie]), false);
   assert.equal(zombie.x, 1.8);
+});
+
+test('maze types provide alternate routes instead of single-cell chokepoints', () => {
+  for (const type of ['classic', 'braided', 'open']) {
+    for (const seed of [20261220, 42, 7, 99]) {
+      assertAlternateRoutes(generateMaze(21, seed, type));
+    }
+  }
+});
+
+test('maze types produce distinct layouts', () => {
+  const layouts = ['classic', 'braided', 'open'].map((type) => generateMaze(21, 42, type));
+  for (const maze of layouts) assert.ok(['classic', 'braided', 'open'].includes(maze.type));
+  assert.notDeepEqual(layouts[0].grid, layouts[1].grid);
+  assert.notDeepEqual(layouts[1].grid, layouts[2].grid);
+  assert.notDeepEqual(layouts[0].grid, layouts[2].grid);
 });
