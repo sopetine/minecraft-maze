@@ -120,3 +120,19 @@ test('corner assist never crosses a straight wall', () => {
   assert.equal(player.x, 1.2);
   assert.ok(isPositionFree(grid, player.x, player.y, player.radius));
 });
+
+test('corner assist chooses the open passage instead of the cell center', () => {
+  const grid = [
+    [1, 1, 1, 1, 1],
+    [1, 0, 0, 1, 1],
+    [1, 1, 0, 1, 1],
+    [1, 1, 1, 1, 1],
+    [1, 1, 1, 1, 1],
+  ];
+  const player = { x: 1.4, y: 1.2, radius: 0.28 };
+
+  for (let i = 0; i < 12; i += 1) moveWithCornerAssist(grid, player, 0, 0.05);
+
+  assert.ok(player.x > 1.4, 'expected movement toward the open passage on the right');
+  assert.ok(isPositionFree(grid, player.x, player.y, player.radius));
+});

@@ -56,6 +56,16 @@ button { font: inherit; }
 .small-button { padding: 9px 10px; color: var(--ink); background: #29433d; border: 1px solid #52715a; font-size: 10px; }
 .small-button:hover, .primary-button:hover, .secondary-button:hover { filter: brightness(1.15); transform: translateY(-2px); }
 .small-button:active, .primary-button:active, .secondary-button:active { transform: translateY(1px); }
+.level-select { position: absolute; z-index: 3; left: 20px; top: 120px; width: 170px; padding: 12px; }
+.level-select .label { margin-bottom: 8px; }
+.level-button {
+  display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 6px; padding: 8px;
+  color: var(--muted); background: rgba(0, 0, 0, 0.16); border: 1px solid transparent;
+  cursor: pointer; font: inherit; font-size: 10px; text-align: left;
+}
+.level-button b { color: var(--green); }
+.level-button:hover { color: var(--ink); border-color: var(--line); }
+.level-button.active { color: var(--ink); border-color: var(--green); background: rgba(155, 214, 126, 0.14); }
 .mission { position: absolute; z-index: 2; left: 20px; bottom: 92px; padding: 13px 16px; max-width: 235px; }
 .mission strong { display: block; margin: 5px 0 4px; font-size: 13px; }
 .mission span { color: var(--muted); font-size: 11px; }
@@ -107,6 +117,10 @@ button { font: inherit; }
   .time-panel { padding: 9px; gap: 8px; }
   .time-panel .label { display: none; }
   .small-button { padding: 7px; font-size: 8px; }
+  .level-select { top: 88px; left: 10px; width: auto; padding: 8px; display: flex; gap: 4px; }
+  .level-select .label { display: none; }
+  .level-button { width: auto; margin: 0; padding: 6px; font-size: 8px; }
+  .level-button span { display: none; }
   .mission, .legend { display: none; }
   .controls { bottom: 10px; gap: 10px; padding: 8px; font-size: 8px; }
   #toast { top: 88px; width: max-content; max-width: calc(100% - 30px); text-align: center; font-size: 10px; }

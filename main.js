@@ -40,6 +40,7 @@ const ui = {
   resumeButton: $('resume-button'), pauseRestart: $('pause-restart-button'),
   winRestart: $('win-restart-button'), finalCoins: $('final-coins'), finalTime: $('final-time'),
   levelLabel: $('level-label'), missionTitle: $('mission-title'),
+  levelButtons: [...document.querySelectorAll('.level-button')],
   winEyebrow: $('win-eyebrow'), winTitle: $('win-title'), winMessage: $('win-message'),
   toast: $('toast'),
 };
@@ -493,6 +494,12 @@ function createExit() {
   exit = { x: maze.goal.x, y: maze.goal.y, group, ring, disk };
 }
 
+function selectLevel(index) {
+  if (!Number.isInteger(index) || index < 0 || index >= LEVELS.length) return;
+  levelIndex = index;
+  resetLevel();
+}
+
 function resetLevel() {
   if (levelGroup) scene.remove(levelGroup);
   clearEffects();
@@ -525,6 +532,11 @@ function resetLevel() {
   ui.winScreen.classList.add('hidden');
   ui.pauseButton.textContent = 'PAUSE';
   ui.levelLabel.textContent = `${config.location} / LEVEL 0${levelIndex + 1}`;
+  for (const button of ui.levelButtons) {
+    const active = Number(button.dataset.level) === levelIndex;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  }
   ui.missionTitle.textContent = 'Соберите все монеты';
   document.title = `Minecraft Maze // Level 0${levelIndex + 1}`;
   updateHUD();
@@ -902,6 +914,9 @@ function setupInput() {
     levelIndex = 0;
     resetLevel();
   });
+  for (const button of ui.levelButtons) {
+    button.addEventListener('click', () => selectLevel(Number(button.dataset.level)));
+  }
   window.addEventListener('resize', onResize);
 }
 

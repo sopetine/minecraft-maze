@@ -246,17 +246,36 @@ export function moveWithCornerAssist(grid, actor, dx, dy) {
 
   const distance = Math.hypot(dx, dy);
   if (distance === 0) return false;
-  const center = { x: Math.round(actor.x), y: Math.round(actor.y) };
-  if (grid[center.y]?.[center.x] !== 0) return false;
-
   const horizontal = Math.abs(dx) >= Math.abs(dy);
+  const stepX = horizontal ? Math.sign(dx) : 0;
+  const stepY = horizontal ? 0 : Math.sign(dy);
   const perpendicularX = horizontal ? 0 : 1;
   const perpendicularY = horizontal ? 1 : 0;
-  const towardCenter = perpendicularX * (center.x - actor.x) + perpendicularY * (center.y - actor.y);
-  if (Math.abs(towardCenter) < 0.001) return false;
+  const current = { x: Math.round(actor.x), y: Math.round(actor.y) };
+  const isOpen = (cell) => grid[cell.y]?.[cell.x] === 0;
+  if (!isOpen(current)) return false;
 
-  const step = Math.min(0.025, Math.abs(towardCenter));
-  const direction = Math.sign(towardCenter);
+  const forward = { x: current.x + stepX, y: current.y + stepY };
+  let target = null;
+  if (isOpen(forward)) {
+    target = forward;
+  } else {
+    const candidates = [-1, 1].map((side) => ({
+      x: current.x + perpendicularX * side,
+      y: current.y + perpendicularY * side,
+    })).filter((cell) => isOpen(cell) && isOpen({ x: cell.x + stepX, y: cell.y + stepY }));
+    const distanceTo = (cell) => Math.abs(
+      perpendicularX * (cell.x - actor.x) + perpendicularY * (cell.y - actor.y),
+    );
+    candidates.sort((a, b) => distanceTo(a) - distanceTo(b));
+    target = candidates[0] || null;
+  }
+  if (!target) return false;
+
+  const towardPassage = perpendicularX * (target.x - actor.x) + perpendicularY * (target.y - actor.y);
+  if (Math.abs(towardPassage) < 0.001) return false;
+  const step = Math.min(0.025, Math.abs(towardPassage));
+  const direction = Math.sign(towardPassage);
   const nextX = actor.x + perpendicularX * direction * step;
   const nextY = actor.y + perpendicularY * direction * step;
   if (!isPositionFree(grid, nextX, nextY, actor.radius ?? 0.28)) return false;
