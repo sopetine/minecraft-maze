@@ -125,17 +125,17 @@ function standard(color = 0xffffff, map = null) {
 }
 
 function createMaterials() {
-  const grassA = blockTexture('#4f7e3d', '#739b4c', 'grass');
-  const grassB = blockTexture('#467137', '#668e45', 'grass');
-  const ground = blockTexture('#294b35', '#3e6741', 'grass');
+  const grassA = blockTexture('#9ed65f', '#c4eb8a', 'grass');
+  const grassB = blockTexture('#86bd4c', '#a8da70', 'grass');
+  const ground = blockTexture('#12242a', '#1d343a');
   ground.wrapS = THREE.RepeatWrapping;
   ground.wrapT = THREE.RepeatWrapping;
   ground.repeat.set(28, 28);
   materials = {
     grassA: standard(0xffffff, grassA), grassB: standard(0xffffff, grassB), ground: standard(0xffffff, ground),
-    stone: standard(0xffffff, blockTexture('#697169', '#899087')),
-    stoneTop: standard(0xffffff, blockTexture('#52734a', '#78905a', 'grass')),
-    edge: new THREE.LineBasicMaterial({ color: 0x26352e, transparent: true, opacity: 0.48 }),
+    stone: standard(0xffffff, blockTexture('#26343a', '#46565c')),
+    stoneTop: standard(0xffffff, blockTexture('#152229', '#2c3d44')),
+    edge: new THREE.LineBasicMaterial({ color: 0x091115, transparent: true, opacity: 0.85 }),
     coin: new THREE.MeshStandardMaterial({ color: 0xffc843, emissive: 0x7a4500, emissiveIntensity: 0.45, roughness: 0.35, metalness: 0.55 }),
     coinRim: new THREE.MeshStandardMaterial({ color: 0xffe58a, emissive: 0x8a5200, emissiveIntensity: 0.3, roughness: 0.3, metalness: 0.45 }),
   };
