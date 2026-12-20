@@ -44,7 +44,7 @@ test('paths can avoid cells occupied by the player', () => {
   assert.ok(!path.some((cell) => cell.x === 5 && cell.y === 5));
 });
 
-test('walls and other actors block movement', () => {
+test('walls block movement while actors pass through each other', () => {
   const maze = generateMaze(7, 7);
   assert.equal(isPositionFree(maze.grid, 1, 1), true);
   assert.equal(isPositionFree(maze.grid, 0, 0), false);
@@ -52,15 +52,12 @@ test('walls and other actors block movement', () => {
 
   const player = { id: 'steve', x: 1, y: 1, radius: 0.28 };
   const creeper = { id: 'creeper', x: 1.4, y: 1, radius: 0.3 };
-  assert.equal(moveWithCollisions(maze.grid, player, 0.2, 0, [player, creeper]), false);
-
-  creeper.x = 3;
-  assert.equal(moveWithCollisions(maze.grid, player, 0.2, 0, [player, creeper]), true);
+  assert.equal(moveWithCollisions(maze.grid, player, 0.2, 0), true);
   assert.ok(Math.abs(player.x - 1.2) < 0.001);
 
   const zombie = { id: 'zombie', x: 1.8, y: 1, radius: 0.3 };
-  assert.equal(moveWithCollisions(maze.grid, zombie, -0.2, 0, [player, zombie]), false);
-  assert.equal(zombie.x, 1.8);
+  assert.equal(moveWithCollisions(maze.grid, zombie, -0.2, 0), true);
+  assert.ok(Math.abs(zombie.x - 1.6) < 0.001);
 });
 
 test('maze types provide alternate routes instead of single-cell chokepoints', () => {

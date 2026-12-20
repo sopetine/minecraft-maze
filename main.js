@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import { generateMaze, findPath, moveWithCollisions, cellKey, MAZE_TYPES } from './maze-core.js';
+import { generateMaze, findPath, moveWithCollisions, MAZE_TYPES } from './maze-core.js';
 
 const SIZE = 21;
 const CELL_SIZE = 2.2;
@@ -27,9 +27,14 @@ let floorCells = [];
 let player;
 let enemies = [];
 let coins = [];
+const effects = [];
 let materials = {};
 let coinGeometry;
 let coinRimGeometry;
+let bushGeometry;
+let bushSmallGeometry;
+let effectRingGeometry;
+let effectParticleGeometry;
 let keys = new Set();
 let elapsed = 0;
 let lastFrame = 0;
@@ -136,14 +141,19 @@ function createMaterials() {
     floorA: new THREE.MeshBasicMaterial({ map: floorATexture }),
     floorB: new THREE.MeshBasicMaterial({ map: floorBTexture }),
     ground: standard(0xffffff, ground),
-    stone: standard(0xffffff, blockTexture('#3b3a32', '#5a5546')),
-    stoneTop: standard(0xffffff, blockTexture('#24271f', '#3d4234')),
-    edge: new THREE.LineBasicMaterial({ color: 0x11150f, transparent: true, opacity: 0.85 }),
-    coin: new THREE.MeshStandardMaterial({ color: 0xffc843, emissive: 0x7a4500, emissiveIntensity: 0.45, roughness: 0.35, metalness: 0.55 }),
-    coinRim: new THREE.MeshStandardMaterial({ color: 0xffe58a, emissive: 0x8a5200, emissiveIntensity: 0.3, roughness: 0.3, metalness: 0.45 }),
+    bushDark: standard(0xffffff, blockTexture('#1f5a35', '#2f7d3a')),
+    bush: standard(0xffffff, blockTexture('#2f8f3f', '#55b84e')),
+    bushLight: standard(0xffffff, blockTexture('#55b84e', '#83d65e')),
+    coin: new THREE.MeshStandardMaterial({ color: 0xffd52a, emissive: 0x9a6a00, emissiveIntensity: 0.45, roughness: 0.35, metalness: 0.55 }),
+    coinRim: new THREE.MeshStandardMaterial({ color: 0xfff59a, emissive: 0xb88700, emissiveIntensity: 0.3, roughness: 0.3, metalness: 0.45 }),
   };
   coinGeometry = new THREE.CylinderGeometry(0.29, 0.29, 0.08, 12);
   coinRimGeometry = new THREE.TorusGeometry(0.32, 0.035, 6, 12);
+  bushGeometry = new THREE.IcosahedronGeometry(0.72, 0);
+  bushSmallGeometry = new THREE.IcosahedronGeometry(0.5, 0);
+  effectRingGeometry = new THREE.RingGeometry(0.16, 0.28, 24);
+  effectParticleGeometry = new THREE.BoxGeometry(0.11, 0.11, 0.11);
+  for (const material of [materials.bushDark, materials.bush, materials.bushLight]) material.flatShading = true;
 }
 
 function boxGeometry(width, height, depth) {
@@ -259,16 +269,56 @@ function createActor(type, cell, radius, id) {
   ring.position.y = 0.025;
   group.add(ring);
   levelGroup.add(group);
-  const actor = { id, type, x: cell.x, y: cell.y, radius, group, path: [], wait: 0, walkPhase: 0 };
+  const actor = {
+    id, type, x: cell.x, y: cell.y, radius, group, path: [], wait: 0, walkPhase: 0,
+    health: 3, fightCooldown: 0, respawnTimer: 0, defeated: false,
+  };
   syncActor(actor);
   return actor;
 }
 
+function createBushes(cells) {
+  if (!cells.length) return;
+  const baseGeometry = boxGeometry(CELL_SIZE * 0.94, 0.35, CELL_SIZE * 0.94);
+  const base = new THREE.InstancedMesh(baseGeometry, materials.bushDark, cells.length);
+  const crown = new THREE.InstancedMesh(bushGeometry, materials.bush, cells.length);
+  const side = new THREE.InstancedMesh(bushSmallGeometry, materials.bushLight, cells.length);
+  const dummy = new THREE.Object3D();
+  cells.forEach(({ x, y, position }, index) => {
+    const variant = (x * 17 + y * 31) % 4;
+    dummy.position.set(position.x, 0.18, position.z);
+    dummy.rotation.set(0, variant * 0.35, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    base.setMatrixAt(index, dummy.matrix);
+
+    dummy.position.set(position.x, 0.72, position.z);
+    dummy.rotation.set(0, variant * 0.5, 0);
+    dummy.scale.set(1.05, 0.9 + variant * 0.04, 1.05);
+    dummy.updateMatrix();
+    crown.setMatrixAt(index, dummy.matrix);
+
+    dummy.position.set(
+      position.x + (variant % 2 ? 0.42 : -0.42),
+      0.58,
+      position.z + (variant % 2 ? -0.25 : 0.25),
+    );
+    dummy.rotation.set(0, variant * 0.7, 0);
+    dummy.scale.set(0.9, 0.8, 0.9);
+    dummy.updateMatrix();
+    side.setMatrixAt(index, dummy.matrix);
+  });
+  for (const mesh of [base, crown, side]) {
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    levelGroup.add(mesh);
+  }
+}
+
 function createFloorAndWalls() {
   const floorGeometry = boxGeometry(CELL_SIZE * 0.96, 0.12, CELL_SIZE * 0.96);
-  const wallGeometry = boxGeometry(CELL_SIZE, WALL_HEIGHT, CELL_SIZE);
-  const edgeGeometry = new THREE.EdgesGeometry(wallGeometry);
-  const wallMaterials = [materials.stone, materials.stone, materials.stoneTop, materials.stone, materials.stone, materials.stone];
+  const bushCells = [];
   for (let y = 0; y < maze.size; y += 1) {
     for (let x = 0; x < maze.size; x += 1) {
       const position = cellToWorld(x, y);
@@ -278,17 +328,11 @@ function createFloorAndWalls() {
         floor.receiveShadow = true;
         levelGroup.add(floor);
       } else {
-        const wall = new THREE.Mesh(wallGeometry, wallMaterials);
-        wall.position.set(position.x, WALL_HEIGHT / 2, position.z);
-        wall.castShadow = true;
-        wall.receiveShadow = true;
-        levelGroup.add(wall);
-        const edges = new THREE.LineSegments(edgeGeometry, materials.edge);
-        edges.position.copy(wall.position);
-        levelGroup.add(edges);
+        bushCells.push({ x, y, position });
       }
     }
   }
+  createBushes(bushCells);
 }
 
 function createCoins() {
@@ -333,6 +377,7 @@ function chooseSpawns() {
 
 function resetLevel() {
   if (levelGroup) scene.remove(levelGroup);
+  clearEffects();
   const type = MAZE_TYPES[levelIndex % MAZE_TYPES.length];
   const levelSeed = SEED + levelIndex * 101;
   levelIndex += 1;
@@ -359,7 +404,7 @@ function resetLevel() {
   ui.winScreen.classList.add('hidden');
   ui.pauseButton.textContent = 'PAUSE';
   updateHUD();
-  showToast(`Лабиринт: ${type}. Светлые клетки — путь, тёмные — стена.`, 2800);
+  showToast(`Лабиринт: ${type}. Светлые клетки — путь, зелёные кусты — стена.`, 2800);
 }
 
 function initScene() {
@@ -452,7 +497,7 @@ function updatePlayer(dt) {
     const length = Math.hypot(x, y);
     x /= length;
     y /= length;
-    moveWithCollisions(maze.grid, player, x * PLAYER_SPEED * dt, y * PLAYER_SPEED * dt, [player, ...enemies]);
+    moveWithCollisions(maze.grid, player, x * PLAYER_SPEED * dt, y * PLAYER_SPEED * dt);
     player.group.rotation.y = Math.atan2(x, y);
   }
   animateActor(player, dt, moving);
@@ -461,18 +506,24 @@ function updatePlayer(dt) {
 
 function chooseEnemyPath(enemy) {
   const current = { x: Math.round(enemy.x), y: Math.round(enemy.y) };
-  const playerCell = { x: Math.round(player.x), y: Math.round(player.y) };
-  const blocked = new Set([cellKey(playerCell.x, playerCell.y)]);
-  for (const direction of [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }]) {
-    blocked.add(cellKey(playerCell.x + direction.x, playerCell.y + direction.y));
+  const otherBots = enemies.filter((other) => other !== enemy && !other.defeated);
+  const nearestBot = otherBots.sort((a, b) => (
+    Math.hypot(a.x - enemy.x, a.y - enemy.y) - Math.hypot(b.x - enemy.x, b.y - enemy.y)
+  ))[0];
+  if (nearestBot && random() < 0.65) {
+    const target = { x: Math.round(nearestBot.x), y: Math.round(nearestBot.y) };
+    const path = findPath(maze.grid, current, target);
+    if (path.length > 1) {
+      enemy.path = path.slice(1);
+      return;
+    }
   }
   const candidates = shuffle(floorCells.filter((cell) => (
     Math.hypot(cell.x - current.x, cell.y - current.y) > 4
-    && Math.hypot(cell.x - playerCell.x, cell.y - playerCell.y) > 3
-    && enemies.every((other) => other === enemy || Math.hypot(cell.x - other.x, cell.y - other.y) > 2)
+    && Math.hypot(cell.x - player.x, cell.y - player.y) > 3
   )));
   for (const target of candidates.slice(0, 40)) {
-    const path = findPath(maze.grid, current, target, blocked);
+    const path = findPath(maze.grid, current, target);
     if (path.length > 1) {
       enemy.path = path.slice(1);
       return;
@@ -481,9 +532,62 @@ function chooseEnemyPath(enemy) {
   enemy.wait = 0.6;
 }
 
+function defeatEnemy(enemy) {
+  enemy.defeated = true;
+  enemy.respawnTimer = 3;
+  enemy.path = [];
+  enemy.group.visible = false;
+}
+
+function respawnEnemy(enemy) {
+  const candidates = floorCells.filter((cell) => (
+    Math.hypot(cell.x - player.x, cell.y - player.y) > 4
+    && enemies.every((other) => other === enemy || other.defeated || Math.hypot(cell.x - other.x, cell.y - other.y) > 2)
+  ));
+  const cell = candidates[Math.floor(random() * candidates.length)] || floorCells[Math.floor(random() * floorCells.length)];
+  enemy.x = cell.x;
+  enemy.y = cell.y;
+  enemy.health = 3;
+  enemy.fightCooldown = 1;
+  enemy.respawnTimer = 0;
+  enemy.defeated = false;
+  enemy.path = [];
+  enemy.wait = 0;
+  enemy.group.visible = true;
+  syncActor(enemy);
+  enemy.group.position.y = 0;
+}
+
+function updateBotFights() {
+  for (let i = 0; i < enemies.length; i += 1) {
+    const a = enemies[i];
+    if (a.defeated || a.fightCooldown > 0) continue;
+    for (let j = i + 1; j < enemies.length; j += 1) {
+      if (a.defeated) break;
+      const b = enemies[j];
+      if (b.defeated || b.fightCooldown > 0) continue;
+      if (Math.hypot(a.x - b.x, a.y - b.y) >= 0.72) continue;
+      a.fightCooldown = 1.8;
+      b.fightCooldown = 1.8;
+      a.health -= 1;
+      b.health -= 1;
+      const position = a.group.position.clone().add(b.group.position).multiplyScalar(0.5);
+      position.y = 0.9;
+      spawnEffect(position, 0xff6b4a);
+      if (a.health <= 0) defeatEnemy(a);
+      if (b.health <= 0) defeatEnemy(b);
+    }
+  }
+}
+
 function updateEnemies(dt) {
-  const actors = [player, ...enemies];
   for (const enemy of enemies) {
+    if (enemy.defeated) {
+      enemy.respawnTimer -= dt;
+      if (enemy.respawnTimer <= 0) respawnEnemy(enemy);
+      continue;
+    }
+    enemy.fightCooldown = Math.max(0, enemy.fightCooldown - dt);
     if (enemy.wait > 0) {
       enemy.wait -= dt;
       animateActor(enemy, dt, false);
@@ -505,7 +609,7 @@ function updateEnemies(dt) {
       continue;
     }
     const step = Math.min(distance, ENEMY_SPEED * dt);
-    const moved = moveWithCollisions(maze.grid, enemy, dx / distance * step, dy / distance * step, actors);
+    const moved = moveWithCollisions(maze.grid, enemy, dx / distance * step, dy / distance * step);
     if (!moved) {
       enemy.path = [];
       enemy.wait = 0.35 + random() * 0.35;
@@ -517,25 +621,58 @@ function updateEnemies(dt) {
   }
 }
 
-function enforceNoOverlap(previousPositions) {
-  const actors = [player, ...enemies];
-  const overlapping = new Set();
-  for (let i = 0; i < actors.length; i += 1) {
-    for (let j = i + 1; j < actors.length; j += 1) {
-      const a = actors[i];
-      const b = actors[j];
-      const minDistance = a.radius + b.radius + 0.06;
-      if (Math.hypot(a.x - b.x, a.y - b.y) < minDistance) {
-        overlapping.add(a);
-        overlapping.add(b);
-      }
+function spawnEffect(position, color) {
+  const material = new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity: 1, side: THREE.DoubleSide, depthWrite: false, toneMapped: false,
+  });
+  const group = new THREE.Group();
+  group.position.copy(position);
+  const ring = new THREE.Mesh(effectRingGeometry, material);
+  ring.rotation.x = -Math.PI / 2;
+  group.add(ring);
+  const particles = [];
+  for (let i = 0; i < 12; i += 1) {
+    const particle = new THREE.Mesh(effectParticleGeometry, material);
+    const angle = (i / 12) * Math.PI * 2;
+    particle.userData.velocity = new THREE.Vector3(
+      Math.cos(angle) * (1.1 + textureRandom() * 0.5),
+      1.4 + textureRandom() * 0.8,
+      Math.sin(angle) * (1.1 + textureRandom() * 0.5),
+    );
+    group.add(particle);
+    particles.push(particle);
+  }
+  scene.add(group);
+  effects.push({ group, ring, particles, material, age: 0, duration: 1.1 });
+}
+
+function updateEffects(dt) {
+  for (let i = effects.length - 1; i >= 0; i -= 1) {
+    const effect = effects[i];
+    effect.age += dt;
+    const progress = Math.min(effect.age / effect.duration, 1);
+    effect.ring.scale.setScalar(1 + progress * 6);
+    effect.material.opacity = 1 - progress;
+    for (const particle of effect.particles) {
+      particle.position.addScaledVector(particle.userData.velocity, dt);
+      particle.userData.velocity.y -= 4 * dt;
+      particle.rotation.x += dt * 6;
+      particle.rotation.y += dt * 4;
+    }
+    if (progress >= 1) {
+      scene.remove(effect.group);
+      effect.material.dispose();
+      effects.splice(i, 1);
     }
   }
-  for (const actor of overlapping) {
-    const previous = previousPositions.get(actor);
-    actor.x = previous.x;
-    actor.y = previous.y;
+}
+
+function clearEffects() {
+  for (const effect of effects) {
+    scene.remove(effect.group);
+    effect.material.dispose();
   }
+  effects.length = 0;
 }
 
 function updateCoins(dt) {
@@ -550,6 +687,7 @@ function collectNearbyCoins() {
   for (const coin of coins) {
     if (coin.collected || Math.hypot(player.x - coin.x, player.y - coin.y) >= 0.48) continue;
     coin.collected = true;
+    spawnEffect(coin.group.position.clone(), 0xffd52a);
     levelGroup.remove(coin.group);
     updateHUD();
     ui.coinCount.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 180 });
@@ -616,15 +754,15 @@ function animate(now) {
   lastFrame = now;
   if (!paused && !won) {
     elapsed += dt;
-    const previousPositions = new Map([player, ...enemies].map((actor) => [actor, { x: actor.x, y: actor.y }]));
     updatePlayer(dt);
     updateEnemies(dt);
-    enforceNoOverlap(previousPositions);
+    updateBotFights();
     for (const actor of [player, ...enemies]) syncActor(actor);
     collectNearbyCoins();
     updateCoins(dt);
     updateHUD();
   }
+  updateEffects(dt);
   renderer.render(scene, camera);
 }
 
@@ -640,7 +778,10 @@ function init() {
         grid: maze.grid.map((row) => [...row]),
         type: maze.type,
         player: { x: player.x, y: player.y },
-        enemies: enemies.map((enemy) => ({ type: enemy.type, x: enemy.x, y: enemy.y, radius: enemy.radius })),
+        enemies: enemies.map((enemy) => ({
+          type: enemy.type, x: enemy.x, y: enemy.y, radius: enemy.radius,
+          health: enemy.health, defeated: enemy.defeated,
+        })),
         coins: coins.filter((coin) => !coin.collected).map((coin) => ({ x: coin.x, y: coin.y })),
         collected: coins.filter((coin) => coin.collected).length,
         total: coins.length,

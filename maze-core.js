@@ -223,20 +223,9 @@ export function isPositionFree(grid, x, y, radius = 0.28) {
   return true;
 }
 
-export function moveWithCollisions(grid, actor, dx, dy, actors = [actor]) {
+export function moveWithCollisions(grid, actor, dx, dy) {
   const radius = actor.radius ?? 0.28;
-  const canOccupy = (x, y) => {
-    if (!isPositionFree(grid, x, y, radius)) return false;
-    for (const other of actors) {
-      if (other === actor || (actor.id && other.id === actor.id)) continue;
-      const otherRadius = other.radius ?? 0.3;
-      const minDistance = radius + otherRadius + 0.06;
-      const offsetX = x - other.x;
-      const offsetY = y - other.y;
-      if (offsetX * offsetX + offsetY * offsetY < minDistance * minDistance) return false;
-    }
-    return true;
-  };
+  const canOccupy = (x, y) => isPositionFree(grid, x, y, radius);
 
   let moved = false;
   if (dx !== 0 && canOccupy(actor.x + dx, actor.y)) {
