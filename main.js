@@ -125,19 +125,21 @@ function standard(color = 0xffffff, map = null) {
 }
 
 function createMaterials() {
-  const grassA = blockTexture('#9ed65f', '#c4eb8a', 'grass');
-  const grassB = blockTexture('#86bd4c', '#a8da70', 'grass');
-  const ground = blockTexture('#12242a', '#1d343a');
+  const floorATexture = blockTexture('#f6d88a', '#fff1b8');
+  const floorBTexture = blockTexture('#e9c36f', '#f9dfa0');
+  const ground = blockTexture('#0b1120', '#162238');
   ground.wrapS = THREE.RepeatWrapping;
   ground.wrapT = THREE.RepeatWrapping;
   ground.repeat.set(28, 28);
   materials = {
-    grassA: standard(0xffffff, grassA), grassB: standard(0xffffff, grassB), ground: standard(0xffffff, ground),
-    stone: standard(0xffffff, blockTexture('#26343a', '#46565c')),
-    stoneTop: standard(0xffffff, blockTexture('#152229', '#2c3d44')),
-    edge: new THREE.LineBasicMaterial({ color: 0x091115, transparent: true, opacity: 0.85 }),
-    coin: new THREE.MeshStandardMaterial({ color: 0xffc843, emissive: 0x7a4500, emissiveIntensity: 0.45, roughness: 0.35, metalness: 0.55 }),
-    coinRim: new THREE.MeshStandardMaterial({ color: 0xffe58a, emissive: 0x8a5200, emissiveIntensity: 0.3, roughness: 0.3, metalness: 0.45 }),
+    floorA: new THREE.MeshBasicMaterial({ map: floorATexture }),
+    floorB: new THREE.MeshBasicMaterial({ map: floorBTexture }),
+    ground: standard(0xffffff, ground),
+    stone: standard(0xffffff, blockTexture('#172554', '#334155')),
+    stoneTop: standard(0xffffff, blockTexture('#0f172a', '#1e293b')),
+    edge: new THREE.LineBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.9 }),
+    coin: new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x0e7490, emissiveIntensity: 0.45, roughness: 0.35, metalness: 0.55 }),
+    coinRim: new THREE.MeshStandardMaterial({ color: 0xcffafe, emissive: 0x0891b2, emissiveIntensity: 0.3, roughness: 0.3, metalness: 0.45 }),
   };
   coinGeometry = new THREE.CylinderGeometry(0.29, 0.29, 0.08, 12);
   coinRimGeometry = new THREE.TorusGeometry(0.32, 0.035, 6, 12);
@@ -270,7 +272,7 @@ function createFloorAndWalls() {
     for (let x = 0; x < maze.size; x += 1) {
       const position = cellToWorld(x, y);
       if (maze.grid[y][x] === 0) {
-        const floor = new THREE.Mesh(floorGeometry, (x + y) % 2 ? materials.grassA : materials.grassB);
+        const floor = new THREE.Mesh(floorGeometry, (x + y) % 2 ? materials.floorA : materials.floorB);
         floor.position.set(position.x, -0.06, position.z);
         floor.receiveShadow = true;
         levelGroup.add(floor);
